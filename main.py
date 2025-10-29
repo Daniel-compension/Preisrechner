@@ -1,10 +1,13 @@
 import streamlit as st
+import os
 
 # --- Layout & Logo ---
 st.set_page_config(page_title="Preisrechner – COMPENSION", layout="centered")
 
-# Logo anzeigen
-st.image("COMPENSION_Claim_Logo_rgb.png", width=300)
+# Logo anzeigen (falls vorhanden)
+logo_path = "COMPENSION_Claim_Logo_rgb.png"
+if os.path.exists(logo_path):
+    st.image(logo_path, width=300)
 
 # Überschrift und Einleitung
 st.markdown(
@@ -30,10 +33,26 @@ preisstaffel = [
 ]
 
 # --- Eingabe ---
-mitarbeiterzahl = st.number_input("Anzahl der Mitarbeiter eingeben:", min_value=1, step=1)
+mitarbeiterzahl = st.number_input(
+    "Anzahl der Mitarbeiter eingeben:",
+    min_value=1,
+    value=1,
+    step=1,
+    format="%d"
+)
 
 # --- Preisermittlung ---
 def berechne_preis(mitarbeiter):
+    """
+    Berechnet den Preis pro Mitarbeiter und Gesamtpreis
+    basierend auf der Preisstaffel.
+
+    Args:
+        mitarbeiter (int): Anzahl der Mitarbeiter
+
+    Returns:
+        tuple: (Einzelpreis, Gesamtpreis) oder (None, None) falls keine Staffel passt
+    """
     for grenze, preis in preisstaffel:
         if mitarbeiter <= grenze:
             gesamt = mitarbeiter * preis
@@ -41,14 +60,38 @@ def berechne_preis(mitarbeiter):
     return None, None
 
 # --- Ergebnis anzeigen ---
-if mitarbeiterzahl:
+if mitarbeiterzahl and mitarbeiterzahl > 0:
     st.markdown("---")
     st.subheader("📊 Ergebnis")
 
     einzelpreis, gesamtpreis = berechne_preis(mitarbeiterzahl)
 
     if einzelpreis is None:
-        st.warning("Individuelle Vereinbarung")
+        st.warning("⚠️ Für mehr als 2.000 Mitarbeiter ist eine individuelle Vereinbarung erforderlich.")
     else:
-        st.success(f"Einzelpreis: **{einzelpreis:.2f} €** pro Mitarbeiter")
-        st.info(f"Gesamtbetrag: **{gesamtpreis:,.2f} €** für {mitarbeiterzahl:.0f} Mitarbeiter")
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.metric(
+                label="Einzelpreis pro Mitarbeiter",
+                value=f"{einzelpreis:.2f} €"
+            )
+
+        with col2:
+            st.metric(
+                label="Gesamtbetrag",
+                value=f"{gesamtpreis:,.2f} €"
+            )
+
+        st.info(f"💡 Bei {mitarbeiterzahl:,} Mitarbeiter{'n' if mitarbeiterzahl != 1 else ''} zahlen Sie **{gesamtpreis:,.2f} €**")
+
+# --- Footer ---
+st.markdown("---")
+st.markdown(
+    """
+    <div style='text-align: center; color: #666; font-size: 0.9em;'>
+        <p>COMPENSION GmbH | Preisrechner für benefito</p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
