@@ -50,7 +50,7 @@ class WhatsAppService:
 
         try:
             # Nachricht formatieren (speziell für 2FA optimiert)
-            nachricht = f"""🔐 *COMPENSION Preisrechner - 2FA Login*
+            nachricht = f"""🔐 *COMPENSION - Login-Verifizierung*
 
 Ihr Verifizierungscode lautet:
 
@@ -61,7 +61,7 @@ Ihr Verifizierungscode lautet:
 
 ⚠️ *WICHTIG:* Geben Sie diesen Code niemals an Dritte weiter!
 
-Sie haben diese Nachricht erhalten, weil sich jemand mit Ihren Login-Daten angemeldet hat. Falls Sie das nicht waren, ändern Sie bitte sofort Ihr Passwort."""
+Falls Sie sich gerade nicht anmelden, ändern Sie bitte sofort Ihr Passwort."""
 
             # Webhook-Payload erstellen
             if self.use_template:

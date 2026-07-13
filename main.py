@@ -30,8 +30,8 @@ def login_page():
     st.markdown(
         """
         <div style='text-align: center;'>
-            <h1 style='color:#005B94;'>Preisrechner – Login</h1>
-            <p>Bitte melden Sie sich an, um den Preisrechner zu verwenden.</p>
+            <h1 style='color:#005B94;'>COMPENSION – Login</h1>
+            <p>Bitte melden Sie sich an, um fortzufahren.</p>
         </div>
         """,
         unsafe_allow_html=True
@@ -122,8 +122,8 @@ def calculator_page():
     st.markdown(
         f"""
         <div style='text-align: center;'>
-            <h1 style='color:#005B94;'>Preisrechner</h1>
-            <p>Berechne den Preis für das Produkt <strong>benefito</strong> auf Basis der Mitarbeiteranzahl.</p>
+            <h1 style='color:#005B94;'>benefito Preisrechner</h1>
+            <p>Berechne den Preis auf Basis der Mitarbeiteranzahl.</p>
             <p><small>Angemeldet als: <strong>{st.session_state.berater_name}</strong></small></p>
         </div>
         """,

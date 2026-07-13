@@ -54,7 +54,7 @@ Aktiviert ✓
 ### Body Text (Nachrichtentext):
 
 ```
-🔐 *COMPENSION Preisrechner - Login-Verifizierung*
+🔐 *COMPENSION - Login-Verifizierung*
 
 Ihr Verifizierungscode lautet:
 

@@ -47,7 +47,7 @@ Klicken Sie auf **"Create Template"**
 
 **Body Text:**
 ```
-🔐 *COMPENSION Preisrechner - Login-Verifizierung*
+🔐 *COMPENSION - Login-Verifizierung*
 
 Ihr Verifizierungscode lautet:
 
