@@ -38,17 +38,20 @@ Die Anwendung öffnet sich automatisch im Browser unter http://localhost:8501
 
 ---
 
-## Twilio SMS einrichten (optional)
+## WhatsApp mit c-orchestra.de einrichten (optional)
 
-Für echte SMS-Codes benötigen Sie ein Twilio-Konto:
+Für echte WhatsApp-Nachrichten verbinden Sie Ihren c-orchestra.de Automator:
 
-### Schritt 1: Twilio-Konto erstellen
+### Schritt 1: Webhook in c-orchestra.de erstellen
 
-1. Registrieren: https://www.twilio.com/try-twilio
-2. Console öffnen: https://console.twilio.com
-3. Telefonnummer kaufen: https://console.twilio.com/us1/develop/phone-numbers/manage/incoming
+1. Loggen Sie sich in c-orchestra.de ein
+2. Erstellen Sie einen neuen Workflow mit Webhook-Trigger
+3. Fügen Sie einen WhatsApp-Schritt hinzu:
+   - Empfänger: `{{phone}}`
+   - Nachricht: `{{message}}`
+4. Kopieren Sie die Webhook-URL
 
-### Schritt 2: Zugangsdaten konfigurieren
+### Schritt 2: Webhook-URL konfigurieren
 
 Erstellen Sie eine `.env`-Datei:
 
@@ -56,12 +59,10 @@ Erstellen Sie eine `.env`-Datei:
 cp .env.example .env
 ```
 
-Tragen Sie Ihre Daten ein:
+Tragen Sie Ihre Webhook-URL ein:
 
 ```env
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_PHONE_NUMBER=+49xxxxxxxxxx
+WHATSAPP_WEBHOOK_URL=https://ihre-c-orchestra-webhook-url.de
 ```
 
 ### Schritt 3: Neustart
@@ -70,7 +71,9 @@ TWILIO_PHONE_NUMBER=+49xxxxxxxxxx
 streamlit run main.py
 ```
 
-Jetzt werden echte SMS versendet!
+Jetzt werden echte WhatsApp-Nachrichten versendet!
+
+Detaillierte Anleitung: [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md)
 
 ---
 

@@ -1,13 +1,13 @@
 import streamlit as st
 from auth_utils import AuthManager
-from sms_service import SMSService
+from whatsapp_service import WhatsAppService
 
 # --- Layout & Logo ---
 st.set_page_config(page_title="Preisrechner – COMPENSION", layout="centered")
 
-# Initialisiere Auth Manager und SMS Service
+# Initialisiere Auth Manager und WhatsApp Service
 auth_manager = AuthManager()
-sms_service = SMSService()
+whatsapp_service = WhatsAppService()
 
 # Initialisiere Session State
 if 'authenticated' not in st.session_state:
@@ -56,11 +56,11 @@ def login_page():
 
                     # 2FA-Code generieren und senden
                     code = auth_manager.generate_2fa_code(berater_id)
-                    formatted_number = sms_service.format_phone_number(telefonnummer)
+                    formatted_number = whatsapp_service.format_phone_number(telefonnummer)
 
-                    if sms_service.send_2fa_code(formatted_number, code):
+                    if whatsapp_service.send_2fa_code(formatted_number, code):
                         st.session_state.awaiting_2fa = True
-                        st.success(f"Ein Verifizierungscode wurde an Ihre Nummer gesendet: {telefonnummer[-4:].rjust(len(telefonnummer), '*')}")
+                        st.success(f"Ein Verifizierungscode wurde per WhatsApp an Ihre Nummer gesendet: {telefonnummer[-4:].rjust(len(telefonnummer), '*')}")
                         st.rerun()
                     else:
                         st.error("Fehler beim Senden des Verifizierungscodes. Bitte kontaktieren Sie den Administrator.")

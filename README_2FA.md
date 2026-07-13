@@ -2,12 +2,13 @@
 
 ## Übersicht
 
-Der Preisrechner wurde um ein vollständiges 2-Faktor-Authentifizierungssystem erweitert. Berater müssen sich nun mit Benutzername und Passwort anmelden und erhalten anschließend einen 6-stelligen Verifizierungscode per SMS auf ihre hinterlegte Telefonnummer.
+Der Preisrechner wurde um ein vollständiges 2-Faktor-Authentifizierungssystem erweitert. Berater müssen sich nun mit Benutzername und Passwort anmelden und erhalten anschließend einen 6-stelligen Verifizierungscode per WhatsApp auf ihre hinterlegte Telefonnummer.
 
 ## Features
 
 - ✅ Sichere Passwort-Authentifizierung (SHA-256 Hash)
-- ✅ SMS-basierte 2FA mit 6-stelligen Codes
+- ✅ WhatsApp-basierte 2FA mit 6-stelligen Codes
+- ✅ Integration mit c-orchestra.de Automator
 - ✅ Code-Ablauf nach 5 Minuten
 - ✅ Einmalige Code-Verwendung
 - ✅ SQLite-Datenbank für Benutzerverwaltung
@@ -22,13 +23,19 @@ Der Preisrechner wurde um ein vollständiges 2-Faktor-Authentifizierungssystem e
 pip install -r requirements.txt
 ```
 
-### 2. Twilio-Konfiguration (für SMS-Versand)
+### 2. WhatsApp-Webhook-Konfiguration (für WhatsApp-Versand)
 
-#### Twilio-Konto erstellen
+#### Webhook in c-orchestra.de erstellen
 
-1. Registrieren Sie sich bei [Twilio](https://www.twilio.com/try-twilio)
-2. Holen Sie sich Ihre Zugangsdaten von der [Twilio Console](https://console.twilio.com)
-3. Kaufen oder konfigurieren Sie eine Telefonnummer bei Twilio
+1. Loggen Sie sich in c-orchestra.de ein
+2. Erstellen Sie einen neuen Workflow/Szenario
+3. Fügen Sie einen **Webhook-Trigger** hinzu
+4. Fügen Sie einen **WhatsApp-Schritt** hinzu:
+   - Empfänger: `{{phone}}` (aus Webhook-Daten)
+   - Nachricht: `{{message}}` (aus Webhook-Daten)
+5. Kopieren Sie die Webhook-URL
+
+Detaillierte Anleitung: [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md)
 
 #### Umgebungsvariablen konfigurieren
 
@@ -38,15 +45,14 @@ Erstellen Sie eine `.env`-Datei im Projektverzeichnis:
 cp .env.example .env
 ```
 
-Tragen Sie Ihre Twilio-Zugangsdaten ein:
+Tragen Sie Ihre Webhook-URL ein:
 
 ```env
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=your_auth_token_here
-TWILIO_PHONE_NUMBER=+491234567890
+WHATSAPP_WEBHOOK_URL=https://ihre-c-orchestra-webhook-url.de
+WHATSAPP_WEBHOOK_API_KEY=optional_api_key
 ```
 
-**Hinweis:** Ohne Twilio-Konfiguration werden die Codes in der Konsole ausgegeben (nur für Entwicklung/Tests geeignet).
+**Hinweis:** Ohne Webhook-Konfiguration werden die Codes in der Konsole ausgegeben (nur für Entwicklung/Tests geeignet).
 
 ### 3. Ersten Berater anlegen
 
@@ -76,7 +82,7 @@ streamlit run main.py
 ### Login-Prozess
 
 1. **Login-Seite**: Geben Sie Benutzername und Passwort ein
-2. **SMS-Versand**: Bei erfolgreicher Anmeldung wird ein 6-stelliger Code an die hinterlegte Telefonnummer gesendet
+2. **WhatsApp-Versand**: Bei erfolgreicher Anmeldung wird ein 6-stelliger Code per WhatsApp an die hinterlegte Telefonnummer gesendet
 3. **2FA-Verifizierung**: Geben Sie den erhaltenen Code ein
 4. **Preisrechner**: Nach erfolgreicher Verifizierung können Sie den Preisrechner verwenden
 
@@ -94,7 +100,7 @@ Mit dem `setup_berater.py`-Script können Sie:
 
 - `main.py` - Hauptanwendung mit Login, 2FA und Preisrechner
 - `auth_utils.py` - Authentifizierungs- und 2FA-Logik
-- `sms_service.py` - SMS-Versand via Twilio
+- `whatsapp_service.py` - WhatsApp-Versand via Webhook/c-orchestra.de
 - `setup_berater.py` - Verwaltungstool für Berater
 - `preisrechner.db` - SQLite-Datenbank (wird automatisch erstellt)
 
@@ -104,7 +110,7 @@ Mit dem `setup_berater.py`-Script können Sie:
 - `id` - Eindeutige ID
 - `username` - Benutzername (unique)
 - `password_hash` - SHA-256 Hash des Passworts
-- `telefonnummer` - Telefonnummer für SMS
+- `telefonnummer` - Telefonnummer für WhatsApp
 - `name` - Vollständiger Name
 - `aktiv` - Status (1 = aktiv, 0 = deaktiviert)
 - `erstellt_am` - Erstellungszeitpunkt
@@ -136,15 +142,15 @@ Mit dem `setup_berater.py`-Script können Sie:
 
 ## Troubleshooting
 
-### Problem: SMS werden nicht versendet
+### Problem: WhatsApp-Nachrichten werden nicht versendet
 
-**Lösung 1**: Überprüfen Sie die Twilio-Konfiguration in der `.env`-Datei
+**Lösung 1**: Überprüfen Sie die Webhook-URL in der `.env`-Datei
 
-**Lösung 2**: Stellen Sie sicher, dass die Telefonnummer im richtigen Format ist (+491234567890)
+**Lösung 2**: Stellen Sie sicher, dass der c-orchestra.de Workflow aktiv ist
 
-**Lösung 3**: Überprüfen Sie Ihr Twilio-Guthaben
+**Lösung 3**: Testen Sie die Webhook-Verbindung (siehe WHATSAPP_SETUP.md)
 
-**Lösung 4 (Entwicklung)**: Ohne Twilio-Config werden Codes in der Konsole ausgegeben
+**Lösung 4 (Entwicklung)**: Ohne Webhook-Config werden Codes in der Konsole ausgegeben
 
 ### Problem: Code ist abgelaufen
 
@@ -158,14 +164,15 @@ Mit dem `setup_berater.py`-Script können Sie:
 
 ## Kosten
 
-### Twilio-Kosten (Stand 2026)
+### WhatsApp-Kosten
 
-- **SMS Deutschland**: ca. 0,075 € pro SMS
-- **SMS International**: variiert je nach Land
+Die Kosten hängen von Ihrem c-orchestra.de Plan und WhatsApp-Provider ab.
 
 **Geschätzter Aufwand**:
-- 1 Login = 1 SMS = ~0,075 €
-- 100 Logins/Monat = ~7,50 €/Monat
+- 1 Login = 1 WhatsApp-Nachricht
+- 100 Logins/Monat = 100 WhatsApp-Nachrichten
+
+Prüfen Sie die Preise bei Ihrem WhatsApp Business API Provider oder in Ihrem c-orchestra.de Account.
 
 ## Support
 
