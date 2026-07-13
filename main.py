@@ -1,12 +1,12 @@
 import streamlit as st
-from auth_utils import AuthManager
+from evorsorge_client import EVorsorgeAuthManager
 from whatsapp_service import WhatsAppService
 
 # --- Layout & Logo ---
 st.set_page_config(page_title="Preisrechner – COMPENSION", layout="centered")
 
-# Initialisiere Auth Manager und WhatsApp Service
-auth_manager = AuthManager()
+# Initialisiere eVorsorge Auth Manager und WhatsApp Service
+auth_manager = EVorsorgeAuthManager()
 whatsapp_service = WhatsAppService()
 
 # Initialisiere Session State
@@ -14,8 +14,8 @@ if 'authenticated' not in st.session_state:
     st.session_state.authenticated = False
 if 'awaiting_2fa' not in st.session_state:
     st.session_state.awaiting_2fa = False
-if 'berater_id' not in st.session_state:
-    st.session_state.berater_id = None
+if 'username' not in st.session_state:
+    st.session_state.username = None
 if 'berater_name' not in st.session_state:
     st.session_state.berater_name = None
 if 'telefonnummer' not in st.session_state:
@@ -31,7 +31,7 @@ def login_page():
         """
         <div style='text-align: center;'>
             <h1 style='color:#005B94;'>COMPENSION – Login</h1>
-            <p>Bitte melden Sie sich an, um fortzufahren.</p>
+            <p>Bitte melden Sie sich mit Ihren <strong>eVorsorge-Zugangsdaten</strong> an.</p>
         </div>
         """,
         unsafe_allow_html=True
@@ -40,22 +40,22 @@ def login_page():
     st.markdown("---")
 
     with st.form("login_form"):
-        username = st.text_input("Benutzername")
-        password = st.text_input("Passwort", type="password")
+        username = st.text_input("eVorsorge Benutzername")
+        password = st.text_input("eVorsorge Passwort", type="password")
         submit = st.form_submit_button("Anmelden")
 
         if submit:
             if username and password:
-                result = auth_manager.verify_credentials(username, password)
+                result = auth_manager.authenticate(username, password)
 
                 if result:
-                    berater_id, telefonnummer, name = result
-                    st.session_state.berater_id = berater_id
+                    evorsorge_username, telefonnummer, name = result
+                    st.session_state.username = evorsorge_username
                     st.session_state.berater_name = name
                     st.session_state.telefonnummer = telefonnummer
 
                     # 2FA-Code generieren und senden
-                    code = auth_manager.generate_2fa_code(berater_id)
+                    code = auth_manager.generate_2fa_code(evorsorge_username)
                     formatted_number = whatsapp_service.format_phone_number(telefonnummer)
 
                     if whatsapp_service.send_2fa_code(formatted_number, code):
@@ -65,7 +65,7 @@ def login_page():
                     else:
                         st.error("Fehler beim Senden des Verifizierungscodes. Bitte kontaktieren Sie den Administrator.")
                 else:
-                    st.error("Ungültige Anmeldedaten. Bitte versuchen Sie es erneut.")
+                    st.error("Ungültige eVorsorge-Zugangsdaten oder keine Telefonnummer hinterlegt.")
             else:
                 st.warning("Bitte geben Sie Benutzername und Passwort ein.")
 
@@ -98,7 +98,7 @@ def twofa_page():
 
         if submit:
             if code and len(code) == 6:
-                if auth_manager.verify_2fa_code(st.session_state.berater_id, code):
+                if auth_manager.verify_2fa_code(st.session_state.username, code):
                     st.session_state.authenticated = True
                     st.session_state.awaiting_2fa = False
                     st.success("Erfolgreich angemeldet!")
@@ -110,7 +110,7 @@ def twofa_page():
 
         if cancel:
             st.session_state.awaiting_2fa = False
-            st.session_state.berater_id = None
+            st.session_state.username = None
             st.session_state.berater_name = None
             st.session_state.telefonnummer = None
             st.rerun()
@@ -134,7 +134,7 @@ def calculator_page():
     if st.button("Abmelden", type="secondary"):
         st.session_state.authenticated = False
         st.session_state.awaiting_2fa = False
-        st.session_state.berater_id = None
+        st.session_state.username = None
         st.session_state.berater_name = None
         st.session_state.telefonnummer = None
         st.rerun()
