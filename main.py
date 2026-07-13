@@ -75,12 +75,15 @@ def twofa_page():
     st.markdown(
         """
         <div style='text-align: center;'>
-            <h1 style='color:#005B94;'>Zwei-Faktor-Authentifizierung</h1>
-            <p>Bitte geben Sie den 6-stelligen Code ein, der an Ihr Handy gesendet wurde.</p>
+            <h1 style='color:#005B94;'>🔐 Zwei-Faktor-Authentifizierung</h1>
+            <p>Zum Schutz Ihres Accounts benötigen wir eine Bestätigung.</p>
+            <p><strong>Bitte geben Sie den 6-stelligen Code ein, der per WhatsApp an Ihr Handy gesendet wurde.</strong></p>
         </div>
         """,
         unsafe_allow_html=True
     )
+
+    st.info("💡 Der Code ist 5 Minuten gültig und kann nur einmal verwendet werden.")
 
     st.markdown("---")
 

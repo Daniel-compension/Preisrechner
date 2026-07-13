@@ -24,6 +24,11 @@ class WhatsAppService:
         # Optional: API-Key für Webhook-Authentifizierung
         self.api_key = os.getenv('WHATSAPP_WEBHOOK_API_KEY', '')
 
+        # Template-Konfiguration (für Meta WhatsApp Business API)
+        self.use_template = os.getenv('WHATSAPP_USE_TEMPLATE', 'false').lower() == 'true'
+        self.template_name = os.getenv('WHATSAPP_TEMPLATE_NAME', 'compension_preisrechner_2fa')
+        self.template_language = os.getenv('WHATSAPP_TEMPLATE_LANGUAGE', 'de')
+
     def send_2fa_code(self, telefonnummer: str, code: str) -> bool:
         """
         Sendet einen 2FA-Code per WhatsApp über Webhook
@@ -44,21 +49,40 @@ class WhatsAppService:
             return True
 
         try:
-            # Nachricht formatieren
-            nachricht = f"""🔐 *COMPENSION Preisrechner*
+            # Nachricht formatieren (speziell für 2FA optimiert)
+            nachricht = f"""🔐 *COMPENSION Preisrechner - 2FA Login*
 
-Ihr Verifizierungscode: *{code}*
+Ihr Verifizierungscode lautet:
 
-Dieser Code ist 5 Minuten gültig.
+*{code}*
 
-Bitte geben Sie den Code nicht an Dritte weiter."""
+⏰ Gültigkeit: 5 Minuten
+🔒 Einmalige Verwendung
 
-            # Webhook-Payload
-            payload = {
-                "phone": telefonnummer,
-                "message": nachricht,
-                "code": code  # Für zusätzliche Automator-Logik
-            }
+⚠️ *WICHTIG:* Geben Sie diesen Code niemals an Dritte weiter!
+
+Sie haben diese Nachricht erhalten, weil sich jemand mit Ihren Login-Daten angemeldet hat. Falls Sie das nicht waren, ändern Sie bitte sofort Ihr Passwort."""
+
+            # Webhook-Payload erstellen
+            if self.use_template:
+                # Template-Modus: Für Meta WhatsApp Business API
+                payload = {
+                    "phone": telefonnummer,
+                    "use_template": True,
+                    "template_name": self.template_name,
+                    "template_language": self.template_language,
+                    "template_variables": [code],  # Array von Variablen für {{1}}, {{2}}, etc.
+                    "code": code,
+                    "message": nachricht  # Als Fallback
+                }
+            else:
+                # Standard-Modus: Freitext-Nachricht
+                payload = {
+                    "phone": telefonnummer,
+                    "use_template": False,
+                    "message": nachricht,
+                    "code": code
+                }
 
             # Headers
             headers = {
