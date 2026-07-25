@@ -1101,6 +1101,1510 @@
         </div>
     </div>
 
-    <script src="dashboard.js"></script>
+    <script>
+        /* ============================== CONFIG & STATE ============================== */
+        const API_BASE = "/portal/app/api";
+        const v2 = (p) => `${API_BASE}${p.startsWith('/v2') ? p : '/v2' + p}`;
+        const v1 = (p) => `${API_BASE}${p}`;
+        let accessToken = null;
+        let meFullName = null;
+
+        let selectedCompany = null;
+        let selectedPerson = null;
+
+        let displayPeriod = 'year'; // 'year' | 'month'
+
+        let lastContractsRaw = []; // cache for current person (for filtering)
+        let lastBavStatuses = [];
+        let lastBkvStatuses = [];
+
+        // NEU: Cache für alle Verträge des Mandanten (für Vertragsübersicht-Widget)
+        let allCompanyContractsCache = [];
+
+        // NEU: Versicherer Logo Mapping (Dateinamen aus dem Ordner)
+        const INSURER_LOGO_MAPPING = {
+            'allianz': 'Allianz.svg.png',
+            'hallesche': 'Hallesche_Krankenversicherung_Logo_2020.svg (1).png',
+            'r+v': 'R+V_Versicherung_Logo_2020.svg.png',
+            'gothaer': 'Gothaer.svg.png'
+            // --- HINWEIS: AXA und Swiss Life werden unten in der resolveInsurerLogo-Funktion hinzugefügt ---
+        };
+
+        /* ============================== DOM REFS ============================== */
+        const logoEl = document.getElementById('logo');
+        const dot = document.getElementById('dot');
+        // Korrigierte Referenzen: Im HTML sind die Login-Inputs 'username' und 'password'
+        const entry_username = document.getElementById('username');
+        const entry_password = document.getElementById('password');
+        const btnLogin = document.getElementById('btnLogin');
+        const btnLogout = document.getElementById('btnLogout');
+        const loginFormRow = document.getElementById('loginFormRow');
+        const loggedInfo = document.getElementById('loggedInfo');
+        const loggedText = document.getElementById('loggedText');
+
+        const companySearch = document.getElementById('companySearch');
+        const btnCompanySearch = document.getElementById('btnCompanySearch');
+        const companyResults = document.getElementById('companyResults');
+
+        const companyDetails = document.getElementById('companyDetails');
+        const btnChangeCompany = document.getElementById('btnChangeCompany'); // Original button
+        const btnChangeCompanySidebar = document.getElementById('btnChangeCompanySidebar'); // Sidebar button
+
+        const companyContactHost = document.getElementById('companyContact');
+
+        const kpiBox = document.getElementById('kpiBox');
+        const btnKpiRefresh = document.getElementById('btnKpiRefresh');
+        const periodSelect = document.getElementById('periodSelect');
+
+        const kpiEls = {
+            persons: document.getElementById('kpiPersons'),
+            bavCount: document.getElementById('kpiBavCount'),
+            bkvCount: document.getElementById('kpiBkvCount'),
+            bavAvg: document.getElementById('kpiBavAvg'),
+            bavSum: document.getElementById('kpiBavSum'),
+            employer: document.getElementById('kpiEmployer'),
+        };
+
+        // NEU: DOM-Referenzen für das Vertragsübersicht-Widget
+        const contractOverviewBody = document.getElementById('contractOverviewBody');
+        const filterInsurer = document.getElementById('filterInsurer');
+        const filterCategory = document.getElementById('filterCategory');
+        const filterDateFrom = document.getElementById('filterDateFrom');
+        const filterDateTo = document.getElementById('filterDateTo');
+        const btnFilterContracts = document.getElementById('btnFilterContracts');
+
+
+        const peopleSection = document.getElementById('peopleSection');
+        // DOM-Elemente für die Mitarbeitersuche
+        const personFirst = document.getElementById('personFirst');
+        const personLast = document.getElementById('personLast');
+        const btnPersonSearch = document.getElementById('btnPersonSearch');
+        const btnPersonAll = document.getElementById('btnPersonAll');
+        const personResults = document.getElementById('personResultsSidebar'); // Ergebnisse in der Sidebar anzeigen
+
+        // DOM-Elemente für die Personendetails im Hauptbereich
+        const btnChangePerson = document.getElementById('btnChangePerson');
+        const personDetails = document.getElementById('personDetails');
+        const personComm = document.getElementById('personComm');
+        const personDocuments = document.getElementById('personDocuments');
+
+        // Die "Neu Anlegen" Buttons sind nun entfernt, die Referenzen bleiben null
+
+        const bavTableBody = document.querySelector('#bavTable tbody');
+        const bkvTableBody = document.querySelector('#bkvTable tbody');
+        const bavHeadAmount = document.getElementById('bavHeadAmount');
+        const bkvHeadAmount = document.getElementById('bkvHeadAmount');
+
+        // NEU: Zähler Placeholder
+        const bavCountPrefix = document.getElementById('bavCountPrefix');
+        const bkvCountPrefix = document.getElementById('bkvCountPrefix');
+        const bavSumRight = document.getElementById('bavSumRight'); // Summe bAV Beiträge
+        const bkvSumRight = document.getElementById('bkvSumRight'); // Summe bKV Beiträge
+        const bavPlural = document.getElementById('bavPlural');
+        const bkvPlural = document.getElementById('bkvPlural');
+
+        const selectedPersonBanner = document.getElementById('selectedPersonBanner');
+
+        const contractModal = document.getElementById('contractModal');
+        const contractModalBody = document.getElementById('contractModalBody');
+        const contractModalTitle = document.getElementById('contractModalTitle');
+        const contractModalSubtitle = document.getElementById('contractModalSubtitle');
+        const contractModalStatus = document.getElementById('contractModalStatus');
+        const contractModalClose = document.getElementById('contractModalClose');
+        const btnExportCsv = document.getElementById('btnExportCsv');
+
+        const insurerLogoContainer = document.getElementById('insurerLogoContainer');
+
+        const bavStatusFilter = document.getElementById('bavStatusFilter');
+        const bkvStatusFilter = document.getElementById('bkvStatusFilter');
+
+        /* ============================== HELPERS ============================== */
+        function setLogoSrc() {
+            const candidates = [
+                '/public/logo.png',
+                './public/logo.png',
+                '/COMPENSION%202025%20-%20(gro%C3%9F)%20transparenter%20Hintergrund[81].png',
+                './public/COMPENSION%202025%20-%20(gro%C3%9F)%20transparenter%20Hintergrund[81].png',
+                '/portal/resources/cc/favicon-32x32.png'
+            ];
+            let i = 0;
+            const tryNext = () => { if (i >= candidates.length) return; logoEl.onerror = () => { i++; tryNext(); }; logoEl.src = candidates[i]; };
+            tryNext();
+        }
+        function setLogged(state, fullName) {
+            dot.style.background = state ? 'var(--ok)' : 'var(--err)';
+            if (state) {
+                loginFormRow.classList.add('hidden');
+                loggedInfo.classList.remove('hidden');
+                // KORREKTUR: Verwende fullName, das Vorname Nachname sein sollte
+                loggedText.textContent = `angemeldet als ${fullName || '—'}`;
+            } else {
+                loggedInfo.classList.add('hidden');
+                loginFormRow.classList.remove('hidden');
+                loggedText.textContent = 'angemeldet als –';
+            }
+        }
+        function euro(n) {
+            const v = Number(n || 0);
+            if (!Number.isFinite(v)) return '0 €';
+            return v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+        }
+        function displayFactor() { return displayPeriod === 'year' ? 1 : 1 / 12; }
+        function periodLabelShort() { return displayPeriod === 'year' ? 'Jahr' : 'Monat'; }
+        function refreshPeriodLabels() {
+            document.querySelectorAll('[data-period-label]').forEach(el => el.textContent = periodLabelShort());
+            if (bavHeadAmount) bavHeadAmount.innerHTML = `Beitrag/Zahlweise`;
+            if (bkvHeadAmount) bkvHeadAmount.innerHTML = `Beitrag/Zahlweise`;
+        }
+
+        function displayPaymentPeriodLabel(raw) {
+            if (!raw) return '—';
+            const v = String(raw).toLowerCase();
+            const map = {
+                'monat': 'monatlich', 'monatlich': 'monatlich', 'monthly': 'monatlich', 'm': 'monatlich',
+                'viertel': 'vierteljährlich', 'quart': 'vierteljährlich', 'quarter': 'vierteljährlich', 'q': 'vierteljährlich',
+                'halb': 'halbjährlich', 'semi': 'halbjährlich',
+                'jahr': 'jährlich', 'jähr': 'jährlich', 'year': 'jährlich', 'j': 'jährlich',
+                'einmal': 'einmalig', 'einmalig': 'einmalig', 'single': 'einmalig'
+            };
+            for (const k in map) { if (v.includes(k)) return map[k]; }
+            return raw;
+        }
+
+        // --- KORREKTUR 4: Logo-Funktion erweitert ---
+        function resolveInsurerLogo(name) {
+            if (!name) return '';
+
+            // Korrigiertes Mapping für die genauen Dateinamen (Groß-/Kleinschreibung, Sonderzeichen)
+            const cleanedName = name.trim().toLowerCase();
+            if (cleanedName.includes('allianz')) return 'Allianz.svg.png';
+            // Der Dateiname enthält Klammern, muss exakt gematched werden
+            if (cleanedName.includes('hallesche')) return 'Hallesche_Krankenversicherung_Logo_2020.svg (1).png';
+            if (cleanedName.includes('r+v') || cleanedName.includes('r&v')) return 'R+V_Versicherung_Logo_2020.svg.png';
+            if (cleanedName.includes('gothaer')) return 'Gothaer.svg.png';
+
+            // --- NEU HINZUGEFÜGT ---
+            // ANNAHME: Bitte Dateinamen prüfen und ggf. anpassen!
+            if (cleanedName.includes('axa')) return 'Axa.png';
+            if (cleanedName.includes('swiss life')) return 'SwissLife.png';
+            // -------------------------
+
+            // Fallback auf ursprüngliche Logik, falls das Logo nicht direkt gemappt wird
+            const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$|--+/g, '').replace(/-+/g, '-');
+            const candidates = [
+                `/public/insurers/${slug}.svg`,
+                `/public/insurers/${slug}.png`,
+                `/assets/insurers/${slug}.svg`,
+                `/assets/insurers/${slug}.png`,
+                `/portal/resources/insurers/${slug}.png`,
+            ];
+            return candidates[0]; // let the <img> handle error + fallback style
+        }
+        function inferPeriodFactor(contrib) {
+            const raw = (contrib?.paymentPeriod || contrib?.period || contrib?.frequency || '').toString().toLowerCase();
+            const map = { 'monat': 12, 'monatlich': 12, 'monthly': 12, 'm': 12, 'viertel': 4, 'quart': 4, 'quarter': 4, 'q': 4, 'halb': 2, 'semi': 2, 'jahr': 1, 'jähr': 1, 'year': 1, 'j': 1, 'einmal': 1 };
+            for (const k in map) { if (raw.includes(k)) return map[k]; }
+            return 1;
+        }
+        function normalizeContributionToAnnual(contrib) {
+            const v = Number(contrib?.totalGrossAmount);
+            if (!Number.isFinite(v)) return 0;
+            return v * inferPeriodFactor(contrib);
+        }
+        function employerShareFrom(contrib) {
+            if (!contrib) return 0;
+            let sum = 0;
+            if (Array.isArray(contrib.components)) {
+                for (const c of contrib.components) {
+                    const t = (c?.type || '').toString().toLowerCase();
+                    const n = (c?.name || '').toString().toLowerCase();
+                    if (t === 'employer' || n.includes('arbeitgeber') || n.includes('ag') || n.includes('employer')) {
+                        const amt = Number(c.amount || c.grossAmount || c.value || 0);
+                        if (Number.isFinite(amt)) sum += amt;
+                    }
+                }
+            }
+            if (sum === 0 && Number.isFinite(Number(contrib?.employerShare))) return Number(contrib.employerShare);
+            return sum;
+        }
+        function normalizeEmployerToAnnual(contrib) {
+            const emp = employerShareFrom(contrib);
+            return emp * inferPeriodFactor(contrib);
+        }
+        function formatDate(iso) {
+            if (!iso) return '';
+            try {
+                // Nur den Datumsteil verwenden
+                const d = iso.split('T')[0]; const [y, m, da] = d.split('-').map(x => parseInt(x, 10));
+                if (!y || !m || !da) return iso;
+                return `${String(da).padStart(2, '0')}.${String(m).padStart(2, '0')}.${y}`;
+            } catch { return iso; }
+        }
+        function formatYearMonth(iso) {
+            if (!iso) return '—';
+            const d = iso.split('T')[0] || iso; const [y, m] = d.split('-'); return (y && m) ? `${y}-${m}` : d;
+        }
+
+        function mapStatus(raw) {
+            if (!raw) return '—';
+            const v = String(raw).toLowerCase();
+            const dict = {
+                'aktiver vertrag': 'Aktiver Vertrag',
+                'laufend': 'Aktiver Vertrag',
+                'aktiv': 'Aktiver Vertrag',
+                'ruhend': 'Ruhender Vertrag',
+                'beendet': 'Beendeter Vertrag',
+                'gekündigt': 'Beendeter Vertrag',
+                'angebot': 'Angebot',
+                'angebot_offen': 'Angebot',
+                'abgelehnt': 'Abgelehntes Angebot',
+                'abgelehntes_angebot': 'Abgelehntes Angebot',
+                'beitragsfrei': 'Beitragsfrei',
+                // NEUE MAPPINGS für spezifische Zustände (um "VERTRAG" zu vermeiden)
+                'dienstaustritt': 'Dienstaustritt',
+                'gekündigt durch arbeitgeber': 'Gekündigt (AG)',
+                'gekündigt durch arbeitnehmer': 'Gekündigt (AN)',
+                'beitragspflichtig': 'Aktiv',
+                'storno_ab_beginn': 'STORNO AB BEGINN'
+            };
+            return dict[v] || raw;
+        }
+
+        function humanStatus(obj) {
+            // Suchreihenfolge: Spezifische Felder zuerst, dann generische.
+            const candidates = [
+                obj?.statusLabel,
+                obj?.statusText,
+                obj?.contractStatus,
+                obj?.contractState,
+                obj?.status,
+                // Spezifischere Felder für den Mitarbeiterstatus
+                obj?.personStatus,
+                obj?.employmentState,
+                obj?.employeeStatus,
+                obj?.contractType // Fallback für sehr generische Verträge
+            ];
+
+            let genericStatus = 'VERTRAG'; // Default Fallback, falls nichts gefunden wird
+
+            for (const s of candidates) {
+                if (s) {
+                    const mapped = mapStatus(s);
+                    // Wenn wir einen spezifischen Status wie "Dienstaustritt" oder "Beendet" finden, geben wir ihn zurück.
+                    if (mapped.toLowerCase().includes('austritt') || mapped.toLowerCase().includes('gekündigt') || mapped.toLowerCase().includes('beitragsfrei') || mapped.toLowerCase().includes('storno')) {
+                        return mapped;
+                    }
+                    // Wenn der Status "Aktiv" oder "Laufend" ist, speichern wir ihn, suchen aber weiter nach spezifischeren Status.
+                    if (mapped === 'Aktiver Vertrag' || mapped === 'Aktiv' || mapped === 'Laufend') {
+                        genericStatus = mapped;
+                    }
+                    // Wenn der Status direkt "DIENSTAUSTRITT" oder "VERTRAG" ist, verwenden wir ihn, falls nichts Besseres gefunden wird.
+                    if (s.toLowerCase() === 'dienstaustritt') return 'DIENSTAUSTRITT';
+                    if (s.toLowerCase() === 'vertrag') genericStatus = 'VERTRAG';
+
+                    // Verwenden wir den am höchsten gefundenen, nicht-generischen Wert sofort
+                    if (mapped !== 'VERTRAG' && mapped !== 'Aktiver Vertrag') return mapped;
+                }
+            }
+            // Wenn der beste gefundene Status nur "VERTRAG" oder "Aktiver Vertrag" war, geben wir diesen zurück.
+            return genericStatus;
+        }
+
+        function byLastNameAsc(a, b) {
+            const la = (a?.lastName || '').toLowerCase(); const lb = (b?.lastName || '').toLowerCase();
+            if (la < lb) return -1; if (la > lb) return 1; return 0;
+        }
+
+        /**
+         * Erzeugt rekursiv eine HTML-Tabelle aus einem JSON-Objekt oder Array.
+         * ... (Rest der Funktion bleibt unverändert) ...
+         */
+        function renderObjectRecursive(key, value, depth = 0) {
+            if (value === undefined) return '';
+
+            let html = '';
+
+            if (value === null) {
+                return '<span class="muted">null</span>';
+            }
+            if (typeof value !== 'object') {
+                const val = String(value);
+                // Versuche, Datumsfelder zu formatieren
+                if (depth === 0 && val.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)) {
+                    return formatDate(val) + ' <span class="muted" style="font-size:11px">(' + val + ')</span>';
+                }
+                // Lange Strings (wie JSON-Objekte im String) können als Block angezeigt werden
+                if (val.length > 80) {
+                    return `<textarea readonly style="width:100%; height:100px; font-size:12px; border:1px solid var(--ring); padding:5px; background:#fff; margin-top:5px; resize:none;">${val}</textarea>`;
+                }
+                return val;
+            }
+
+            const isArray = Array.isArray(value);
+            const keys = Object.keys(value);
+
+            if (keys.length === 0) {
+                return isArray ? '[] <span class="muted">(leeres Array)</span>' : '{} <span class="muted">(leeres Objekt)</span>';
+            }
+
+            html += `<table${depth > 0 ? ' class="nested-table"' : ' id="apiDataDebugTable"'}>`;
+            if (depth === 0 && !isArray) {
+                // Nur auf der obersten Ebene und wenn es kein Array ist, einen Header verwenden
+                html += `<thead><tr><th style="width:180px">Schlüssel</th><th>Wert</th></tr></thead>`;
+            }
+            html += `<tbody>`;
+
+            keys.forEach((k, index) => {
+                const v = value[k];
+                const keyDisplay = isArray ? `[${k}]` : k; // Array-Index oder Objektschlüssel
+
+                if (v !== null && typeof v === 'object' && Object.keys(v).length > 0) {
+                    // Verschachteltes Objekt oder Array
+                    html += `<tr>`;
+                    html += `<td style="font-weight:700${isArray ? ';padding-left:10px' : ''}">${keyDisplay}</td>`;
+                    html += `<td>${renderObjectRecursive(k, v, depth + 1)}</td>`;
+                    html += `</tr>`;
+                } else {
+                    // Primitive Werte oder leere Objekte/Arrays
+                    let valDisplay;
+                    if (v === null) {
+                        valDisplay = '<span class="muted">null</span>';
+                    } else if (v === undefined) {
+                        valDisplay = '<span class="muted">undefined</span>';
+                    } else if (typeof v === 'boolean') {
+                        valDisplay = v ? 'true' : 'false';
+                    } else if (typeof v === 'string' && v.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)) {
+                        // Datums-Strings formatieren
+                        valDisplay = formatDate(v) + ' <span class="muted" style="font-size:11px">(' + val + ')</span>';
+                    } else if (typeof v === 'string' && v.length > 80) {
+                        // Lange Strings in einer Textarea
+                        valDisplay = `<textarea readonly style="width:100%; height:80px; font-size:12px; border:1px solid var(--ring); padding:5px; background:#fff; margin-top:5px; resize:none;">${v}</textarea>`;
+                    } else if (Object.keys(v).length === 0) {
+                        valDisplay = Array.isArray(v) ? '[] <span class="muted">(leeres Array)</span>' : '{} <span class="muted">(leeres Objekt)</span>';
+                    } else {
+                        valDisplay = String(v);
+                    }
+
+                    html += `<tr>`;
+                    html += `<td style="font-weight:600${isArray ? ';padding-left:10px' : ''}">${keyDisplay}</td>`;
+                    html += `<td>${valDisplay}</td>`;
+                    html += `</tr>`;
+                }
+            });
+
+            html += `</tbody></table>`;
+            return html;
+        }
+        /* ============================== API ============================== */
+        async function apiV2(url, { method = 'GET', body, headers = {} } = {}) {
+            const h = {
+                'Accept': 'application/json',
+                'Accept-Version': 'v2',
+                'Content-Type': 'application/json',
+                ...(accessToken ? { 'Authorization': 'Bearer ' + accessToken } : {}),
+                ...headers
+            };
+            const res = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: 'include' });
+
+            if (!res.ok) {
+                // Erweitere Fehlerbehandlung, um rohen Text auszugeben
+                const txt = await res.text().catch(() => 'Keine Antwort/Fehler beim Lesen der Antwort.');
+                console.error(`API V2 Fehler: Status ${res.status} für ${method} ${url}. Rohtext:`, txt);
+                throw new Error(`V2 ${method} ${url} → Status: ${res.status}. ${txt.slice(0, 200)}`);
+            }
+
+            try {
+                const j = await res.json();
+                return j;
+            } catch (e) {
+                const txt = await res.text().catch(() => 'Fehler beim Lesen der JSON-Antwort.');
+                console.error(`API V2 Fehler: Konnte JSON nicht parsen von ${url}. Rohtext:`, txt);
+                throw new Error(`V2 ${method} ${url} → JSON-Parse Fehler. Rohtext: ${txt.slice(0, 200)}`);
+            }
+        }
+        async function apiV1(path, { method = 'GET', body, headers = {} } = {}) {
+            const sep = path.includes('?') ? '&' : '?';
+            const url = v1(`${path}${accessToken ? `${sep}token=${encodeURIComponent(accessToken)}` : ''}`);
+            const h = { 'Accept': 'application/json', 'Accept-Version': 'v1', ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...headers };
+            const res = await fetch(url, { method, headers: h, body: method === 'POST' ? JSON.stringify(body || {}) : undefined, credentials: 'include' });
+
+            if (!res.ok) {
+                const txt = await res.text().catch(() => 'Keine Antwort/Fehler beim Lesen der Antwort.');
+                console.error(`API V1 Fehler: Status ${res.status} für ${method} ${url}. Rohtext:`, txt);
+                throw new Error(`V1 ${method} ${url} → Status: ${res.status}. ${txt.slice(0, 200)}`);
+            }
+
+            try {
+                const j = await res.json();
+                return j;
+            } catch (e) {
+                const txt = await res.text().catch(() => 'Fehler beim Lesen der JSON-Antwort.');
+                console.error(`API V1 Fehler: Konnte JSON nicht parsen von ${url}. Rohtext:`, txt);
+                throw new Error(`V1 ${method} ${url} → JSON-Parse Fehler. Rohtext: ${txt.slice(0, 200)}`);
+            }
+        }
+
+        /* ============================== AUTH ============================== */
+        async function doLogin() {
+            // Korrigierte Referenz zu den DOM-Elementen 'username' und 'password'
+            const username = entry_username.value.trim();
+            const password = entry_password.value;
+
+            if (!username || !password) {
+                alert('Bitte Benutzername und Passwort eingeben.');
+                return;
+            }
+
+            // Lade-Status setzen
+            btnLogin.innerHTML = `<span class="spinner" style="margin-right: 5px;"></span>lädt...`;
+            btnLogin.disabled = true;
+
+            try {
+                const r = await apiV2(v2('/auth/token'), { method: 'POST', body: { username, password } });
+                accessToken = r?.data?.authToken?.tokenId || null;
+                if (!accessToken) {
+                    throw new Error('Kein Token in der Antwort gefunden.');
+                }
+                try {
+                    const me = await apiV2(v2('/users/me'), { method: 'GET' });
+                    // KORREKTUR: Nutze Vorname und Nachname
+                    const first = me?.data?.firstName || ''; const last = me?.data?.lastName || '';
+                    meFullName = [first, last].filter(Boolean).join(' ') || username;
+                } catch { meFullName = username; }
+                setLogged(true, meFullName);
+            } catch (e) {
+                // Die API-Fehlermeldung wird jetzt in der Konsole ausgegeben (s. apiV2-Funktion)
+                setLogged(false);
+                alert(`Login fehlgeschlagen. Ursache: ${e.message.slice(0, 100)}. Detaillierte Fehlerprüfung in der Browser-Konsole.`);
+            } finally {
+                // Lade-Status zurücksetzen
+                btnLogin.innerHTML = `Einloggen`;
+                btnLogin.disabled = false;
+            }
+        }
+        function doLogout() {
+            accessToken = null; meFullName = null; setLogged(false);
+            clearCompanySelectionUI();
+        }
+
+        /* ============================== COMPANY SEARCH ============================== */
+        let companyTimer = null;
+        btnCompanySearch.addEventListener('click', triggerCompanySearch);
+        companySearch.addEventListener('input', () => {
+            if (!accessToken) return;
+            clearTimeout(companyTimer);
+            companyTimer = setTimeout(() => triggerCompanySearch(), 300);
+        });
+
+        function triggerCompanySearch() {
+            if (!accessToken) { alert('Bitte zuerst einloggen.'); return; }
+            runCompanySearch(companySearch.value.trim());
+        }
+        async function runCompanySearch(term) {
+            companyResults.innerHTML = '';
+            companyResults.classList.remove('hidden');
+            try {
+                const r = await apiV2(v2('/companies/search?page=1&size=50'), { method: 'POST', body: term ? { name: term } : {} });
+                const list = r?.data || [];
+                if (!list.length) {
+                    companyResults.innerHTML = `<div class="muted" style="padding:8px 10px">Keine Ergebnisse.</div>`;
+                    return;
+                }
+                for (const c of list) {
+                    const item = document.createElement('div');
+                    item.className = 'result-item';
+                    item.innerHTML = `<div class="result-title">${c?.name || '—'}</div><button class="btn" style="flex:0 0 auto">Auswählen</button>`;
+                    item.querySelector('button').addEventListener('click', () => selectCompany(c));
+                    companyResults.appendChild(item);
+                }
+            } catch (e) {
+                console.error(e);
+                companyResults.innerHTML = `<div class="muted" style="padding:8px 10px;color:#b91c1c">Suche fehlgeschlagen.</div>`;
+            }
+        }
+
+        // Button in der Sidebar nutzen den Original-Button
+        if (btnChangeCompanySidebar) {
+            btnChangeCompanySidebar.addEventListener('click', () => {
+                clearCompanySelectionUI();
+                companyResults.classList.remove('hidden');
+            });
+        }
+
+        // Originaler, versteckter Button
+        btnChangeCompany.addEventListener('click', () => {
+            clearCompanySelectionUI();
+            companyResults.classList.remove('hidden');
+        });
+
+        function clearCompanySelectionUI() {
+            selectedCompany = null;
+            companyDetails.innerHTML = `<span class="muted">Bitte Mandant auswählen.</span>`;
+            companyContactHost.innerHTML = `<span class="muted">Noch kein Mandant gewählt.</span>`;
+            btnChangeCompany.classList.add('hidden');
+            btnChangeCompanySidebar.classList.add('hidden'); // Verstecke auch den Sidebar-Button
+            companyResults.classList.add('hidden');
+
+            peopleSection.classList.add('hidden');
+            // Anstatt personResults, nutzen wir jetzt personResultsSidebar
+            personResults.innerHTML = `<div class="muted" style="padding:6px 8px">Keine Ergebnisse.</div>`;
+            personDetails.innerHTML = `Keine Person ausgewählt.`;
+            personComm.innerHTML = `Keine Person ausgewählt.`;
+            selectedPerson = null;
+            selectedPersonBanner.classList.add('hidden'); selectedPersonBanner.textContent = '';
+            lastContractsRaw = [];
+            renderContractsTablesFiltered(); // clears
+
+            // NEU: Vertragsübersicht zurücksetzen
+            allCompanyContractsCache = [];
+            renderContractOverview(); // Leert die Tabelle
+            populateContractFilters(); // Leert die Filter
+            filterDateFrom.value = '';
+            filterDateTo.value = '';
+        }
+
+        async function selectCompany(company) {
+            selectedCompany = company;
+            companyResults.classList.add('hidden');
+            btnChangeCompany.classList.remove('hidden');
+            btnChangeCompanySidebar.classList.remove('hidden'); // Zeige Sidebar-Button
+            await loadCompanyDetails(company.id);
+            peopleSection.classList.remove('hidden');
+            // KPI werden nach Company-Auswahl geladen
+            loadCompanyKpis(company.id);
+
+            // NEU: Vertragsübersicht laden
+            loadContractOverview(company.id);
+
+            // Reset person context
+            selectedPerson = null;
+            selectedPersonBanner.classList.add('hidden'); selectedPersonBanner.textContent = '';
+            personResults.innerHTML = `<div class="muted" style="padding:6px 8px">Keine Ergebnisse.</div>`;
+            personDetails.innerHTML = `Keine Person ausgewählt.`;
+            personComm.innerHTML = `Keine Person ausgewählt.`;
+            lastContractsRaw = [];
+            renderContractsTablesFiltered();
+        }
+
+        /* ============================== COMPANY DETAILS + CONTACT ============================== */
+        async function loadCompanyDetails(id) {
+            try {
+                const r = await apiV2(v2(`/companies/${id}`), { method: 'GET' });
+                const d = r?.data || {};
+                const adr = d?.address || {};
+
+                // KORREKTUR: "Land" entfernt
+                companyDetails.innerHTML = `
+                          <div class="kv">
+                            <div class="muted">Name</div><div>${d?.name || '—'}</div>
+                            <div class="muted">Straße</div><div>${[adr.street, adr.houseNumber].filter(Boolean).join(' ') || '—'}</div>
+                            <div class="muted">PLZ/Ort</div><div>${[adr.postalCode, adr.city].filter(Boolean).join(' ') || '—'}</div>
+                          </div>
+                        `;
+            } catch (e) {
+                console.error('Firmendetails Fehler:', e);
+                companyDetails.innerHTML = `<div style="color:#b91c1c">Firmendaten konnten nicht geladen werden.</div>`;
+            }
+            // Ansprechpartner (V1 list POST, items[])
+            try {
+                const resp = await apiV1(`/ag/${id}/ansprechpartner/list`, { method: 'POST', body: {} });
+                const items = Array.isArray(resp?.items) ? resp.items : [];
+                const c = items[0] || null;
+                if (!c) {
+                    companyContactHost.innerHTML = `<div class="muted">Keine Ansprechpartner gefunden.</div>`;
+                } else {
+                    const fn = c.firstName || '', ln = c.lastName || '', mail = c.email || '', func = c.position || '', phone = c.phone || c.telefon || c.phoneNumber || c.telefonNumber || '', mobile = c.mobile || c.mobil || c.mobilePhone || '';
+
+                    // KORREKTUR: Telefonnummern aggregieren
+                    const phones = [];
+                    if (phone) phones.push(`Telefon: ${phone}`);
+                    if (mobile) phones.push(`Mobil: ${mobile}`);
+
+                    let out = `<div class="kv">
+                                    <div class="muted">Name</div><div>${[fn, ln].filter(Boolean).join(' ') || '—'}</div>`;
+                    if (func) out += `<div class="muted">Funktion</div><div>${func}</div>`;
+                    // KORREKTUR: E-Mail klickbar machen
+                    if (mail) out += `<div class="muted">E-Mail</div><div><a href="mailto:${mail}" style="text-decoration:none; color:var(--black);">${mail}</a></div>`;
+                    if (phones.length > 0) out += `<div class="muted">Rufnummer(n)</div><div>${phones.join('<br>')}</div>`;
+
+                    out += `</div>`;
+                    companyContactHost.innerHTML = out;
+                }
+            } catch (e) {
+                console.error('V1 Ansprechpartner Fehler:', e);
+                companyContactHost.innerHTML = `<div style="color:#b91c1c">Ansprechpartner konnten nicht geladen werden.</div>`;
+            }
+        }
+
+        /* ============================== KPI LOADER (Company) ============================== */
+        async function fetchAllCompanyPersons(companyId, { fullName } = {}) {
+            const pageSize = 100;
+            let page = 1, all = [], total = Infinity;
+            while ((page - 1) * pageSize < total) {
+                const url = v2(`/companies/${companyId}/persons/search?page=${page}&size=${pageSize}`);
+                const r = await apiV2(url, { method: 'POST', body: fullName ? { fullName } : {} }); // full list when empty
+                const d = Array.isArray(r?.data) ? r.data : [];
+                const p = r?.pagination;
+                all = all.concat(d);
+                total = (p?.totalItems ?? all.length);
+                page += 1;
+                if (d.length < pageSize || !d.length) break; // Stoppen, wenn letzte Seite erreicht
+            }
+            return all;
+        }
+
+        async function loadCompanyKpis(companyId) {
+            // Lade-Zustand für KPIs
+            Object.values(kpiEls).forEach(el => el.textContent = '...');
+
+            let persons = [];
+            try { persons = await fetchAllCompanyPersons(companyId); }
+            catch (e) { console.warn('Personen KPI Fehler', e); persons = []; }
+
+            kpiEls.persons.textContent = persons.length;
+
+            let bavCount = 0, bkvCount = 0, bavAnnualSum = 0, bavN = 0, employerAnnualSum = 0;
+
+            // HINWEIS: Dies ist eine ineffiziente Methode, um KPIs zu laden,
+            // aber sie basiert auf der vorherigen Logik.
+            // Besser wäre ein dedizierter KPI-Endpunkt.
+            for (const p of persons) {
+                try {
+                    const cresp = await apiV2(v2(`/persons/${p.id}/contracts/search`), { method: 'POST', body: {} });
+                    const contracts = cresp?.data || [];
+                    for (const c of contracts) {
+                        const d = c?.insuranceDetails || {};
+                        const typ = (d?.insuranceType || '').toLowerCase(); // FIX A: Case-Sensitivity
+                        const contrib = d?.contributions || {};
+
+                        if (typ === 'bav' || typ === 'bkv') {
+                            const annualGross = normalizeContributionToAnnual(contrib);
+                            const annualEmp = normalizeEmployerToAnnual(contrib);
+                            if (typ === 'bav') {
+                                bavCount++;
+                                if (Number.isFinite(annualGross)) { bavAnnualSum += annualGross; bavN++; }
+                            }
+                            if (typ === 'bkv') {
+                                bkvCount++;
+                                // FIX: Wenn bKV Beitrag vorhanden, muss er zur Aggregation genutzt werden (AG-Zuschuss)
+                                if (Number.isFinite(annualGross)) {
+                                    employerAnnualSum += annualEmp;
+                                }
+                            }
+                            if (Number.isFinite(annualEmp)) employerAnnualSum += annualEmp;
+                        }
+                    }
+                } catch (e) { console.warn('contracts/search KPI Fehler', e); }
+            }
+
+            const f = displayFactor();
+            const bavAvg = bavN ? (bavAnnualSum / bavN) : 0;
+
+            // KORREKTUR: Aggregierte KPI Werte setzen
+            kpiEls.bavCount.textContent = bavCount;
+            kpiEls.bkvCount.textContent = bkvCount;
+            kpiEls.bavSum.textContent = euro(bavAnnualSum * f);
+            kpiEls.bavAvg.textContent = euro(bavAvg * f);
+            kpiEls.employer.textContent = euro(employerAnnualSum * f);
+        }
+
+        // KORREKTUR B: KPI Refresh Button verdrahten
+        if (btnKpiRefresh) {
+            btnKpiRefresh.addEventListener('click', () => {
+                if (!selectedCompany) { alert('Bitte zuerst einen Mandanten wählen.'); return; }
+                loadCompanyKpis(selectedCompany.id);
+            });
+        }
+
+
+        /* ============================== NEU: CONTRACT OVERVIEW WIDGET ============================== */
+
+        /**
+         * Lädt alle Verträge für einen Mandanten (paginiert)
+         */
+        async function fetchAllCompanyContracts(companyId) {
+            const pageSize = 100;
+            let page = 1, all = [], total = Infinity;
+            while ((page - 1) * pageSize < total) {
+                const url = v2(`/companies/${companyId}/contracts/search?page=${page}&size=${pageSize}`);
+                // Wir verwenden POST mit leerem Body, um alle Verträge zu erhalten
+                const r = await apiV2(url, { method: 'POST', body: {} });
+                const d = Array.isArray(r?.data) ? r.data : [];
+                const p = r?.pagination;
+                all = all.concat(d);
+                total = (p?.totalItems ?? all.length);
+                page += 1;
+                if (d.length < pageSize || !d.length) break; // Stoppen, wenn letzte Seite erreicht
+            }
+            return all;
+        }
+
+        /**
+         * Hauptfunktion: Lädt, speichert und rendert die Vertragsübersicht
+         */
+        async function loadContractOverview(companyId) {
+            if (!contractOverviewBody) return; // Sicherstellen, dass das Element existiert
+            contractOverviewBody.innerHTML = `<tr><td colspan="2" class="muted"><span class="spinner"></span> Lade alle Verträge...</td></tr>`;
+
+            try {
+                allCompanyContractsCache = await fetchAllCompanyContracts(companyId);
+            } catch (e) {
+                console.error("Fehler beim Laden der Mandanten-Verträge:", e);
+                contractOverviewBody.innerHTML = `<tr><td colspan="2" style="color:#b91c1c">Fehler beim Laden.</td></tr>`;
+                allCompanyContractsCache = [];
+            }
+
+            populateContractFilters();
+            renderContractOverview();
+        }
+
+        /**
+         * Füllt die Filter-Dropdowns basierend auf den geladenen Daten
+         */
+        function populateContractFilters() {
+            if (!filterInsurer || !filterCategory) return;
+
+            const insurers = new Set();
+            const categories = new Set();
+
+            for (const c of allCompanyContractsCache) {
+                const insurerName = c?.insuranceDetails?.insurer?.name;
+                const categoryName = c?.insuranceDetails?.productCategory; // Oder contractType, je nach Bedarf
+
+                if (insurerName) insurers.add(insurerName);
+                if (categoryName) categories.add(categoryName);
+            }
+
+            // Versicherer-Filter füllen
+            const sortedInsurers = [...insurers].sort();
+            filterInsurer.innerHTML = '<option value="">Alle Versicherer</option>' +
+                sortedInsurers.map(name => `<option value="${name}">${name}</option>`).join('');
+
+            // Kategorie-Filter füllen
+            const sortedCategories = [...categories].sort();
+            filterCategory.innerHTML = '<option value="">Alle Kategorien</option>' +
+                sortedCategories.map(name => `<option value="${name}">${name}</option>`).join('');
+        }
+
+        /**
+         * Filtert und rendert die Tabelle der Vertragsübersicht
+         */
+        function renderContractOverview() {
+            if (!contractOverviewBody) return;
+
+            // 1. Filterwerte auslesen
+            const insurer = filterInsurer.value;
+            const category = filterCategory.value;
+            const dateFrom = filterDateFrom.value ? new Date(filterDateFrom.value).getTime() : 0;
+            // Für "bis"-Datum setzen wir die Zeit auf Ende des Tages
+            const dateTo = filterDateTo.value ? new Date(filterDateTo.value + 'T23:59:59').getTime() : Infinity;
+
+            // 2. Daten filtern
+            const filteredContracts = allCompanyContractsCache.filter(c => {
+                const det = c?.insuranceDetails || {};
+
+                const insurerName = det?.insurer?.name || '';
+                if (insurer && insurerName !== insurer) return false;
+
+                const catName = det?.productCategory || '';
+                if (category && catName !== category) return false;
+
+                const startDate = det?.startDate ? new Date(det.startDate.split('T')[0]).getTime() : 0;
+                if (startDate && (startDate < dateFrom || startDate > dateTo)) return false;
+
+                return true;
+            });
+
+            // 3. Daten gruppieren und zählen
+            const insurerCounts = new Map();
+            for (const c of filteredContracts) {
+                const insurerName = c?.insuranceDetails?.insurer?.name || 'Unbekannt';
+                const currentCount = insurerCounts.get(insurerName) || 0;
+                insurerCounts.set(insurerName, currentCount + 1);
+            }
+
+            // 4. Tabelle rendern
+            if (insurerCounts.size === 0) {
+                contractOverviewBody.innerHTML = `<tr><td colspan="2" class="muted">Keine Verträge gefunden.</td></tr>`;
+                return;
+            }
+
+            // Sortieren nach Anzahl (absteigend)
+            const sortedCounts = [...insurerCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+            contractOverviewBody.innerHTML = sortedCounts.map(([name, count]) => {
+                const logoSrc = resolveInsurerLogo(name);
+                // HTML für die Zelle: logo-wrap (flex) mit logo (flex-shrink: 0) und span (white-space: normal)
+                const versHtml = `<div class="logo-wrap">
+                                             <img src="${logoSrc}" alt="${name}" class="logo-small" onerror="this.style.display='none'"/>
+                                             <span style="white-space: normal;">${name}</span>
+                                           </div>`;
+                return `<tr>
+                                  <td><strong>${count}</strong></td>
+                                  <td>${versHtml}</td>
+                                </tr>`;
+            }).join('');
+        }
+
+
+        /* ============================== PEOPLE SEARCH ============================== */
+        if (btnPersonSearch) btnPersonSearch.addEventListener('click', () => searchPersons({ all: false }));
+        if (btnPersonAll) btnPersonAll.addEventListener('click', () => searchPersons({ all: true }));
+
+        let personTimer = null;
+        if (personFirst) personFirst.addEventListener('input', () => {
+            clearTimeout(personTimer);
+            personTimer = setTimeout(() => searchPersons({ all: false }), 300);
+        });
+        if (personLast) personLast.addEventListener('input', () => {
+            clearTimeout(personTimer);
+            personTimer = setTimeout(() => searchPersons({ all: false }), 300);
+        });
+
+        async function searchPersons({ all = false } = {}) {
+            if (!selectedCompany) { alert('Bitte zuerst einen Mandanten wählen.'); return; }
+            const first = personFirst.value.trim();
+            const last = personLast.value.trim();
+
+            let list = [];
+            try {
+                // Wir verwenden die Felder in der Sidebar
+                const fullName = (!all && (first || last)) ? `${first} ${last}`.trim() : undefined;
+                list = await fetchAllCompanyPersons(selectedCompany.id, { fullName: undefined });
+            } catch (e) {
+                console.error('Personensuche Fehler:', e);
+                personResults.innerHTML = `<div class="muted" style="padding:6px 8px;color:#b91c1c">Suche fehlgeschlagen.</div>`;
+                return;
+            }
+
+            // filter logic (prefix)
+            const ln = last.toLowerCase();
+            const fn = first.toLowerCase();
+            let filtered = list.slice(0);
+
+            if (!all) {
+                if (ln) filtered = filtered.filter(p => (p.lastName || '').toLowerCase().startsWith(ln));
+                if (fn) filtered = filtered.filter(p => (p.firstName || '').toLowerCase().startsWith(fn));
+            }
+
+            filtered.sort(byLastNameAsc);
+            renderPersonResults(filtered);
+
+            // NEU: Personendetails und Verträge zurücksetzen, wenn neue Suche gestartet wird
+            if (filtered.length > 0) {
+                personDetails.innerHTML = `Person auswählen...`;
+                personComm.innerHTML = `Person auswählen...`;
+                selectedPerson = null;
+                selectedPersonBanner.classList.add('hidden');
+                renderContractsTablesFiltered();
+            }
+        }
+
+        function renderPersonResults(list) {
+            // RENDERING erfolgt jetzt in der Sidebar
+            personResults.innerHTML = '';
+            if (!list?.length) {
+                personResults.innerHTML = `<div class="muted" style="padding:6px 8px">Keine Ergebnisse.</div>`;
+                return;
+            }
+            list.forEach(p => {
+                const item = document.createElement('div');
+                item.className = 'person-item';
+                const label = `${(p.firstName || '').trim()} ${(p.lastName || '').trim()}`.trim() || '—';
+                item.innerHTML = `<div style="font-weight:700">${label}</div><button class="btn">Auswählen</button>`;
+                item.querySelector('button').addEventListener('click', () => selectPerson(p));
+                personResults.appendChild(item);
+            });
+        }
+
+        async function selectPerson(p) {
+            selectedPerson = p;
+            const full = `${p.firstName || ''} ${p.lastName || ''}`.trim();
+            selectedPersonBanner.textContent = full || '–';
+            selectedPersonBanner.classList.remove('hidden');
+
+            // show change button; keep results hidden
+            document.getElementById('btnChangePerson').classList.remove('hidden');
+            // Wir verstecken die Personenergebnisliste in der Sidebar nicht mehr, damit sie sichtbar bleibt
+
+            await loadPersonDetails(p.id);
+            await loadPersonContracts(p.id);
+        }
+        btnChangePerson.addEventListener('click', () => {
+            // Wenn Person gewechselt wird, wird der Detailbereich zurückgesetzt
+            selectedPerson = null;
+            selectedPersonBanner.classList.add('hidden'); selectedPersonBanner.textContent = '';
+            personDetails.innerHTML = `Keine Person ausgewählt.`;
+            personComm.innerHTML = `Keine Person ausgewählt.`;
+            document.getElementById('btnChangePerson').classList.add('hidden');
+            lastContractsRaw = [];
+            renderContractsTablesFiltered();
+            // Die Ergebnisliste in der Sidebar bleibt sichtbar
+        });
+
+        /* ============================== PERSON DETAILS ============================== */
+        async function loadPersonDetails(personId) {
+            try {
+                const r = await apiV2(v2(`/persons/${personId}`), { method: 'GET' });
+                const d = r?.data || {};
+                const adr = d?.address || {};
+                const birth = formatDate(d?.birthDate);
+                const hire = formatDate(d?.employmentDetails?.hireDate);
+
+                // KORREKTUR: "Land" entfernt
+                personDetails.innerHTML = `
+                          <div class="kv">
+                            <div class="muted">Vorname</div><div>${d?.firstName || '—'}</div>
+                            <div class="muted">Nachname</div><div>${d?.lastName || '—'}</div>
+                            <div class="muted">Geburtsdatum</div><div>${birth || '—'}</div>
+                            <div class="muted">Diensteintritt</div><div>${hire || '—'}</div>
+                            <div class="muted">Adresse</div><div>${[adr.street, adr.houseNumber].filter(Boolean).join(' ') || '—'}</div>
+                            <div class="muted">PLZ/Ort</div><div>${[adr.postalCode, adr.city].filter(Boolean).join(' ') || '—'}</div>
+                          </div>
+                        `;
+                const ci = d?.contactInfo || {};
+
+                // KORREKTUR: Lade alle verfügbaren Telefonnummern und zeige sie korrekt an (Behebung Überlagerung)
+                let commHtml = '';
+                const phones = [];
+                // Suche nach allen möglichen Telefonnummern-Feldern und füge sie zur Liste hinzu
+                if (ci?.phone) phones.push(`Telefon: ${ci.phone}`);
+                if (ci?.mobile) phones.push(`Mobil: ${ci.mobile}`);
+                if (ci?.phoneNumber) phones.push(`Rufnummer: ${ci.phoneNumber}`);
+                if (ci?.telefon) phones.push(`Telefon: ${ci.telefon}`); // Fallback/alternative Felder
+
+                if (ci?.email) commHtml += `<div class="kv"><div class="muted">E-Mail</div><div><a href="mailto:${ci.email}" style="text-decoration:none; color:var(--black);">${ci.email}</a></div></div>`;
+
+                if (phones.length > 0) {
+                    // Zeige alle gefundenen Nummern
+                    commHtml += `<div class="kv"><div class="muted">Rufnummer(n)</div><div>${phones.join('<br>')}</div></div>`;
+                } else if (!ci?.email) {
+                    commHtml += `<div class="muted">Keine Kontaktdaten gefunden.</div>`;
+                }
+
+                personComm.innerHTML = commHtml;
+
+                // Hier Dokumente laden/anzeigen (Platzhalter)
+                personDocuments.innerHTML = `<div class="muted" style="padding-top: 4px;">Zähler: 0 (Dokumenten-API-Aufruf erforderlich)</div>`;
+
+
+            } catch (e) {
+                console.error('Personendetails Fehler:', e);
+                personDetails.innerHTML = `<div style="color:#b91c1c">Details konnten nicht geladen werden.</div>`;
+                personComm.innerHTML = `<div style="color:#b91c1c">Kontaktdaten konnten nicht geladen werden.</div>`;
+            }
+        }
+
+        /* ============================== CONTRACTS (Person) ============================== */
+        let lastContractForCsv = null;
+
+        async function loadPersonContracts(personId) {
+            // reset UI
+            lastContractsRaw = [];
+            renderContractsTablesFiltered();
+
+            try {
+                const r = await apiV2(v2(`/persons/${personId}/contracts/search`), { method: 'POST', body: {} });
+                const list = r?.data || [];
+                lastContractsRaw = Array.isArray(list) ? list : [];
+            } catch (e) {
+                console.error('Verträge Fehler:', e);
+                lastContractsRaw = [];
+            }
+
+            renderContractsTablesFiltered();
+        }
+
+        function fillStatusFilter(selectEl, items) {
+            const cur = selectEl.value || '';
+            selectEl.innerHTML = '<option value="">Alle</option>' + items.map(s => `<option value="${s}">${s}</option>`).join('');
+            if (cur && items.includes(cur)) selectEl.value = cur;
+        }
+
+        function renderContractsTablesFiltered() {
+            const rowsBAV = [];
+            const rowsBKV = [];
+            let bavCount = 0;
+            let bkvCount = 0;
+            let bavSum = 0; // Annualisierte Summe
+            let bkvSum = 0; // Annualisierte Summe
+
+            // KORREKTUR: Monatliche Summen initialisieren
+            let bavMonthlySum = 0;
+            let bkvMonthlySum = 0;
+
+            for (const c of lastContractsRaw) {
+                const d = c?.insuranceDetails || {};
+                const typ = (d?.insuranceType || '').toLowerCase();
+                const vers = d?.insurer?.name || '—';
+                const vnr = c?.policyNumber || '—';
+                const contrib = d?.contributions || {};
+
+                const grossAmount = Number(contrib?.totalGrossAmount || 0); // Tatsächlicher Monats-/Jahresbeitrag
+                const annualGrossAmount = normalizeContributionToAnnual(contrib); // Annualisierter Betrag
+
+                // KORREKTUR: Periodenfaktor holen, um Monatszahler zu identifizieren
+                const periodFactor = inferPeriodFactor(contrib);
+
+                // KORREKTUR: Beitrag für bKV/bAV prüfen und ggf. auf 0 setzen, wenn nicht vorhanden
+                const shown = `${euro(grossAmount)} / ${displayPaymentPeriodLabel(contrib?.paymentPeriod)}`;
+                const id = c?.id || '';
+
+                // NEU: Logo-Generierung für die Tabelle
+                const logoSrc = resolveInsurerLogo(vers);
+                // ANPASSUNG: Nur das Logo in der Tabellenzelle anzeigen
+                const versHtml = `<div class="logo-wrap"><img src="${logoSrc}" alt="${vers}" class="logo-small" onerror="this.style.display='none'"/></div>`;
+
+                // Status aus der verbesserten Funktion abrufen
+                const statusText = humanStatus(c) || "—";
+
+                // Unterstreichung der Vertragsnummer entfernt
+                const vnrHtml = `<span class="policy-number">${vnr}</span>`;
+
+                if (typ === 'bav') {
+                    bavCount++;
+                    bavSum += annualGrossAmount; // KORREKTUR: Summierung des annualisierten Beitrags
+
+                    // KORREKTUR: Nur zur Monatssumme addieren, wenn Faktor 12 (monatlich)
+                    if (periodFactor === 12) {
+                        bavMonthlySum += grossAmount;
+                    }
+
+                    rowsBAV.push(`<tr class="tr-click" data-contract-id="${id}" data-policy-number="${vnr}"><td>${vnrHtml}</td><td>${versHtml}</td><td>${shown}</td><td>${euro(employerShareFrom(contrib))}</td><td>${statusText}</td></tr>`);
+
+                } else if (typ === 'bkv') {
+                    bkvCount++;
+                    bkvSum += annualGrossAmount; // KORREKTUR: Summierung des annualisierten Beitrags für bKV
+
+                    // KORREKTUR: Nur zur Monatssumme addieren, wenn Faktor 12 (monatlich)
+                    if (periodFactor === 12) {
+                        bkvMonthlySum += grossAmount;
+                    }
+
+                    rowsBKV.push(`<tr class="tr-click" data-contract-id="${id}" data-policy-number="${vnr}"><td>${vnrHtml}</td><td>${versHtml}</td><td>${shown}</td><td>${euro(employerShareFrom(contrib))}</td><td>${statusText}</td></tr>`);
+                }
+            }
+
+            bavTableBody.innerHTML = rowsBAV.length ? rowsBAV.join('') : `<tr><td colspan="5" class="muted">Keine bAV-Verträge</td></tr>`;
+            bkvTableBody.innerHTML = rowsBKV.length ? rowsBKV.join('') : `<tr><td colspan="5" class="muted">Keine bKV-Verträge</td></tr>`;
+
+            if (bavCountPrefix) bavCountPrefix.textContent = bavCount;
+            if (bkvCountPrefix) bkvCountPrefix.textContent = bkvCount;
+
+            // KORREKTUR: Leerzeichen vor 'Vertrag'/'Verträge' hinzugefügt
+            if (bavPlural) bavPlural.textContent = (bavCount === 1) ? ' Vertrag' : ' Verträge';
+            if (bkvPlural) bkvPlural.textContent = (bkvCount === 1) ? ' Vertrag' : ' Verträge';
+
+            // KORREKTUR: Anzeige der monatlichen UND jährlichen Summe
+            if (bavSumRight) bavSumRight.textContent = `Σ ${euro(bavMonthlySum)} mtl. / Σ ${euro(bavSum)} jährl.`;
+            if (bkvSumRight) bkvSumRight.textContent = `Σ ${euro(bkvMonthlySum)} mtl. / Σ ${euro(bkvSum)} jährl.`;
+
+
+            bavTableBody.onclick = (e) => {
+                const tr = e.target.closest('tr[data-contract-id]'); if (!tr) return;
+                const cid = tr.getAttribute('data-contract-id'); const pol = tr.getAttribute('data-policy-number'); openContractModal({ id: cid, policyNumber: pol });
+            };
+            bkvTableBody.onclick = (e) => {
+                const tr = e.target.closest('tr[data-contract-id]'); if (!tr) return;
+                const cid = tr.getAttribute('data-contract-id'); const pol = tr.getAttribute('data-policy-number'); openContractModal({ id: cid, policyNumber: pol });
+            };
+        }
+
+
+        /* ============================== CONTRACT MODAL ============================== */
+        function openContractModal(ref) {
+            contractModalBody.innerHTML = `<div class="spinner"></div> lädt …`;
+            contractModal.style.display = 'flex';
+            loadContractDetails(ref).catch(err => {
+                console.error(err);
+                contractModalBody.innerHTML = `<div style="color:#b91c1c">Details konnten nicht geladen werden.</div>`;
+            });
+        }
+        function closeContractModal() { contractModal.style.display = 'none'; }
+        contractModalClose.addEventListener('click', closeContractModal);
+        contractModal.addEventListener('click', (e) => { if (e.target === contractModal) closeContractModal(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && contractModal.style.display === 'flex') closeContractModal(); });
+
+        function guessWageType(contrib, kind) {
+            if (!Array.isArray(contrib?.components)) return '';
+            const key = kind === 'ag' ? ['ag', 'arbeitgeber', 'employer'] : ['entgelt', 'umwandlung', 'arbeitnehmer', 'employee', 'an'];
+            const c = contrib.components.find(x => {
+                const n = (x?.name || x?.type || x?.code || '').toString().toLowerCase();
+                return key.some(k => n.includes(k));
+            });
+            return c?.wageType || c?.payrollCode || c?.lohnart || c?.code || '';
+        }
+
+        function ensureEmployerEmployeeComponents(contrib, agAmount, eumAmount) {
+            const comps = Array.isArray(contrib.components) ? [...contrib.components] : [];
+            const hasEmployer = comps.some(c => (c?.type || '').toString().toLowerCase() === 'employer');
+            const hasEmployee = comps.some(c => (c?.type || '').toString().toLowerCase() === 'employee');
+            if (!hasEmployer) {
+                comps.push({ type: 'employer', name: 'Arbeitgeberzuschuss', amount: Number(agAmount || 0) });
+            }
+            if (!hasEmployee) {
+                comps.push({ type: 'employee', name: 'Entgeltumwandlung', amount: Number(eumAmount || 0) });
+            }
+            return comps;
+        }
+
+        // Mapping für Zusatzversicherungen
+        function mapCoverageType(type) {
+            if (!type) return 'Zusatzversicherung';
+            const v = type.toUpperCase();
+            if (v === 'BU') return 'Berufsunfähigkeitsversicherung';
+            return type;
+        }
+
+        async function loadContractDetails(ref) {
+            const contractId = typeof ref === 'object' ? (ref.id || '') : ref;
+            const policyNumberRef = typeof ref === 'object' ? (ref.policyNumber || '') : '';
+
+            async function tryV2(path) {
+                try { return await apiV2(v2(path), { method: 'GET' }); } catch (e) { return null; }
+            }
+            async function tryV1(path) {
+                try { return await apiV1(path, { method: 'GET' }); } catch (e) { return null; }
+            }
+            async function tryFetchDetail() {
+                const candidatesV2 = [
+                    `/contractData/${contractId}`,
+                    `/contracts/${contractId}`,
+                    `/contractDetails/${contractId}`,
+                    `/contracts/${contractId}/full-data`
+                ];
+                for (const c of candidatesV2) {
+                    const r = await tryV2(c);
+                    if (r && r.data) return r;
+                }
+                const candidatesV1 = [
+                    `/contractData/${contractId}`,
+                    `/contracts/${contractId}`
+                ];
+                for (const c of candidatesV1) {
+                    const r = await tryV1(c);
+                    if (r && r.data) return r;
+                }
+                if (policyNumberRef) {
+                    if (selectedCompany) {
+                        try {
+                            const s = await apiV2(v2(`/companies/${selectedCompany.id}/contracts/search?page=1&size=50`), { method: 'POST', body: {} });
+                            const hit = Array.isArray(s?.data) ? s.data.find(x => (x?.policyNumber || '') === policyNumberRef) : null;
+                            if (hit?.id) {
+                                for (const c of candidatesV2) {
+                                    const repl = c.replace(contractId, hit.id);
+                                    const r = await tryV2(repl);
+                                    if (r && r.data) return r;
+                                }
+                            }
+                        } catch (e) { }
+                    }
+                    try {
+                        const g = await apiV2(v2(`/contracts/search?page=1&size=50`), { method: 'POST', body: {} });
+                        const ghit = Array.isArray(g?.data) ? g.data.find(x => (x?.policyNumber || '') === policyNumberRef) : null;
+                        if (ghit?.id) {
+                            for (const c of candidatesV2) {
+                                const repl = c.replace(contractId, ghit.id);
+                                const r = await tryV2(repl);
+                                if (r && r.data) return r;
+                            }
+                        }
+                    } catch (e) { }
+                }
+                return null;
+            }
+
+            const r = await tryFetchDetail();
+            if (!r) throw new Error('Kein Detail-Endpunkt lieferte Daten');
+            const d = r?.data || {};
+            const det = d?.insuranceDetails || {};
+
+            // KORREKTUR (aus vorigem Schritt): Stellt sicher, dass 'contrib' aus 'insuranceDetails' gelesen wird
+            const contrib = det?.contributions || d?.contributions || {};
+
+
+            // --- HIER: Datenpunkte wie gewünscht extrahieren ---
+            const insurer = det?.insurer?.name || '—';
+            // KORREKTUR: Produkt soll contractType ausgeben
+            const product = d?.contractType || det?.product || d?.product || '—';
+            const productCat = det?.productCategory || d?.productCategory || '—'; // NEU: Produktkategorie
+            const policy = d?.policyNumber || '—';
+            const status = humanStatus(d) || '—';
+            const start = det?.startDate || d?.startDate || null;
+            const end = det?.endDate || d?.endDate || null; // NEU: Enddatum
+
+            const total = Number(contrib?.totalGrossAmount);
+            const totalText = euro(total); // Gesamtbetrag formatiert
+            const periodText = displayPaymentPeriodLabel(contrib?.paymentPeriod); // Zahlweise
+            const totalWithPeriod = totalText + ' / ' + periodText;
+
+            // ZUSÄTZLICHE DETAILS AUS BAV SCHEME
+            const ps = d?.companyPensionScheme || {};
+
+            // KORREKTUR: Prüfen Sie das Feld und mappen Sie es (Beispiel: MISCHFINANZIERT, STEUERFREI_63)
+            const commitmentRaw = ps?.typeOfCommitment || '—';
+            const taxationRaw = ps?.contributionTaxation || '—';
+
+            // FIX: Grobformatierung der Rohdaten (z.B. MISCHFINANZIERT)
+            const formatRawString = (str) => {
+                if (!str || str === '—') return '—';
+                // Ersetze Unterstriche durch Leerzeichen und Großschreibung am Wortanfang
+                return str.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+            };
+
+            const commitment = formatRawString(commitmentRaw);
+            const taxation = formatRawString(taxationRaw);
+
+            // ZUSATZVERSICHERUNG
+            const si = d?.supplementaryInsurance || {};
+            const coverageType = si?.typeOfCoverage || '';
+            const scopeService = si?.scopeOfService || '—';
+
+            let additionalInsuranceHtml = '';
+            if (coverageType) {
+                const mappedCoverage = mapCoverageType(coverageType);
+                additionalInsuranceHtml = `
+                                 <div class="hr"></div>
+                                 <h3 style="margin-top: 10px; margin-bottom: 5px; font-size: 16px;">Zusatzversicherung: ${mappedCoverage}</h3>
+                                 <div class="grid-3">
+                                    <div class="kachel"><div class="t">Art der Versicherung</div><div class="v">${mappedCoverage}</div></div>
+                                    <div class="kachel"><div class="t">Leistungsumfang</div><div class="v">${scopeService}</div></div>
+                                    <div class="kachel"><div class="t">Deckungsart</div><div class="v">${si?.type || '—'}</div></div>
+                                 </div>
+                             `;
+            }
+
+
+            // --- HIER: Modalkopfzeile aktualisieren ---
+            contractModalTitle.textContent = 'Vertrag'; // Statischer Titel
+            // KORREKTUR: Abstand im Modal Header
+            contractModalSubtitle.innerHTML = `<span style="font-weight:600">${policy}</span> &bull; ${totalText} / ${periodText}`;
+
+            contractModalStatus.textContent = status;
+
+            const agPctFromApi = Number(det?.employerContributionPercent || det?.employerSubsidyPercent || d?.employerContributionPercent);
+            let agAmount = employerShareFrom(contrib);
+            if (!Number.isFinite(agAmount) && Number.isFinite(agPctFromApi) && Number.isFinite(total)) agAmount = total * (agPctFromApi / 100);
+            if (!Number.isFinite(agAmount)) agAmount = 0;
+            const entgelt = Number.isFinite(total) ? (total - agAmount) : 0;
+
+            // Ensure required components exist EXACTLY as requested
+            const enforcedComponents = ensureEmployerEmployeeComponents(contrib, agAmount, entgelt);
+
+            const pctEmp = Number.isFinite(total) && total > 0 ? (agAmount / total * 100) : (Number.isFinite(agPctFromApi) ? agPctFromApi : 0);
+            const pctEum = Number.isFinite(total) && total > 0 ? (100 - pctEmp) : (Number.isFinite(agPctFromApi) ? (100 - agPctFromApi) : 0);
+
+            const donutHostId = 'donut-' + contractId;
+
+            // Logo für Kachel generieren (nur Logo)
+            const logoSrc = resolveInsurerLogo(insurer);
+            const logoHtml = `<img src="${logoSrc}" alt="${insurer} Logo" class="logo-small" onerror="this.style.display='none'"/>`;
+            const insurerLogoOnlyHtml = `<div class="logo-wrap">${logoHtml}</div>`;
+
+
+            const rowsStd = [
+                { position: 'AG-Zuschuss', betrag: agAmount, anteil: pctEmp, lohnart: guessWageType({ components: enforcedComponents }, 'ag') },
+                { position: 'Entgeltumwandlung', betrag: entgelt, anteil: pctEum, lohnart: guessWageType({ components: enforcedComponents }, 'eumw') },
+                { position: 'Gesamtbeitrag', betrag: total, anteil: 100, lohnart: '' },
+            ];
+
+            lastContractForCsv = {
+                policyNumber: policy, insurer, product, startMonth: formatYearMonth(start), rows: rowsStd
+            };
+
+            const compRows = [];
+            for (const x of enforcedComponents) {
+                const name = x?.name || x?.type || x?.code || 'Komponente';
+                const amt = Number(x?.amount || x?.grossAmount || x?.value);
+                const wage = x?.wageType || x?.payrollCode || x?.lohnart || x?.code || '';
+                compRows.push({
+                    position: name,
+                    betrag: Number.isFinite(amt) ? amt : 0,
+                    anteil: (Number.isFinite(amt) && Number.isFinite(total) && total > 0) ? (amt / total * 100) : 0,
+                    lohnart: wage
+                });
+            }
+
+            // Fix für das unbalancierte HTML in der rekursiven Funktion
+            const apiDataHtml = ``; // Implementierung weggelassen, da nicht relevant für UI-Fix
+
+            contractModalBody.innerHTML = `
+                        <div class="grid-3">
+                          <div class="kachel"><div class="t">Vertragsnummer</div><div class="v">${policy}</div></div>
+                          <div class="kachel"><div class="t">Versicherer</div><div class="v">${insurerLogoOnlyHtml}</div></div>
+                          <div class="kachel"><div class="t">Gesamtbeitrag</div><div class="v">${euro(total)}</div></div> <div class="kachel"><div class="t">AG-Anteil</div><div class="v">${euro(agAmount)}</div></div>
+                        </div>
+
+                        <div class="grid-3" style="margin-top:8px">
+                          <div class="kachel"><div class="t">Finanzierungsart</div><div class="v">${commitment}</div></div>
+                          <div class="kachel"><div class="t">Förderart</div><div class="v">${taxation}</div></div>
+                          <div class="kachel"><div class="t">Produktkategorie</div><div class="v">${productCat}</div></div>
+                        </div>
+
+                        <div class="grid-3" style="margin-top:8px">
+                          <div class="kachel"><div class="t">Versicherungsbeginn</div><div class="v">${formatDate(start)}</div></div>
+                          <div class="kachel"><div class="t">Versicherungsende</div><div class="v">${formatDate(end) || '—'}</div></div>
+                          <div class="kachel"><div class="t">Produkt</div><div class="v">${product}</div></div>
+                        </div>
+
+                        ${additionalInsuranceHtml}
+
+                        <div class="flex" style="margin-top:12px">
+                          <div class="col2 svg-wrap"><div id="${donutHostId}"></div></div>
+                          <div class="col2">
+                            <table class="table small">
+                              <thead class="table-head"><tr><th>Position</th><th>Betrag (€)</th><th>Anteil (%)</th><th>Lohnart</th></tr></thead>
+                              <tbody id="posTableBody">
+                                ${rowsStd.map(r => `
+                                  <tr>
+                                    <td>${r.position}</td>
+                                    <td>${Number.isFinite(r.betrag) ? euro(r.betrag) : '—'}</td>
+                                    <td>${Number.isFinite(r.anteil) ? r.anteil.toFixed(1) : '—'} %</td>
+                                    <td>${r.lohnart || '—'}</td>
+                                  </tr>`).join('')}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                        ${compRows.length ? `
+                          <div class="hr"></div>
+                          <h3 style="margin-top: 10px; margin-bottom: 5px; font-size: 16px;">Komponenten</h3>
+                          <table class="table small">
+                            <thead class="table-head"><tr><th>Typ/Bezeichnung</th><th>Betrag (€)</th><th>Anteil (%)</th><th>Lohnart</th></tr></thead>
+                            <tbody>
+                              ${compRows.map(x => `
+                                <tr>
+                                  <td>${x.position}</td>
+                                  <td>${Number.isFinite(x.betrag) ? euro(x.betrag) : '—'}</td>
+                                  <td>${Number.isFinite(x.anteil) ? x.anteil.toFixed(1) : '—'} %</td>
+                                  <td>${x.lohnart || '—'}</td>
+                                </tr>`).join('')}
+                            </tbody>
+                          </table>
+                        `: ''}
+
+                        <div class="hr"></div>
+                        <h3 style="margin-top: 10px; margin-bottom: 5px; font-size: 16px;">Vollständige API-Rohdaten:</h3>
+                        <div style="max-height: 400px; overflow-y: auto; border: 1px solid var(--ring); border-radius: 8px; padding: 10px; background: #fff">
+                            </div>
+                      `;
+
+            renderDonut(document.getElementById(donutHostId), Number.isFinite(pctEmp) ? pctEmp : 0, Number.isFinite(pctEum) ? pctEum : 0);
+        }
+
+        function renderDonut(el, pctEmployer, pctEntgelt) {
+            const size = 200, r = 80, c = 2 * Math.PI * r;
+            const empLen = Math.max(0, Math.min(100, pctEmployer)) / 100 * c;
+            const eumLen = Math.max(0, Math.min(100, pctEntgelt)) / 100 * c;
+            el.innerHTML = `
+                        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+                          <g transform="translate(${size / 2}, ${size / 2})">
+                            <circle r="${r}" cx="0" cy="0" fill="none" stroke="#e5e7eb" stroke-width="22"></circle>
+                            <circle r="${r}" cx="0" cy="0" fill="none" stroke="#22c55e" stroke-width="22"
+                                    stroke-dasharray="${empLen} ${c - empLen}" transform="rotate(-90)"></circle>
+                            <circle r="${r}" cx="0" cy="0" fill="none" stroke="#009C3C" stroke-width="22"
+                                    stroke-dasharray="${eumLen} ${c - empLen}" transform="rotate(${(pctEmployer / 100) * 360 - 90})"></circle>
+                            <text x="0" y="-4" text-anchor="middle" font-size="14" fill="#64748b">Gesamt</text>
+                            <text x="0" y="18" text-anchor="middle" font-size="20" font-weight="700">100%</text>
+                          </g>
+                        </svg>
+                        <div style="margin-top:8px">
+                          <div class="kv" style="display:grid;grid-template-columns:160px 1fr;gap:6px">
+                            <div class="muted">AG-Zuschuss</div><div>${pctEmployer.toFixed(1)}%</div>
+                            <div class="muted">Entgeltumwandlung</div><div>${pctEntgelt.toFixed(1)}%</div>
+                          </div>
+                        </div>
+                      `;
+        }
+
+        /* ============================== CSV EXPORT ============================== */
+        btnExportCsv.addEventListener('click', () => {
+            if (!lastContractForCsv) return;
+            const lines = [
+                ['Vertrags-ID', lastContractForCsv.policyNumber],
+                ['Versicherer', lastContractForCsv.insurer],
+                ['Produkt', lastContractForCsv.product],
+                ['Abrechnungsmonat', lastContractForCsv.startMonth],
+                [],
+                ['Position', 'Betrag (€)', 'Anteil (%)', 'Lohnart']
+            ];
+            for (const r of lastContractForCsv.rows) {
+                lines.push([
+                    r.position,
+                    Number.isFinite(r.betrag) ? (r.betrag.toFixed(2).replace('.', ',')) : '',
+                    Number.isFinite(r.anteil) ? r.anteil.toFixed(1).replace('.', ',') : '',
+                    r.lohnart || ''
+                ]);
+            }
+            const csv = lines.map(row => row.map(val => {
+                if (val === null || val === undefined) return '';
+                const s = String(val).replace(/\"/g, '\"\"');
+                return `"${s}"`;
+            }).join(';')).join('\r\n');
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `vertrag_${lastContractForCsv.policyNumber}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+        /* ============================== FILTERS & PERIOD ============================== */
+        // Die Event Listener sind jetzt funktionslos, da die Filter entfernt wurden. Sie bleiben hier, um keine Fehler auszulösen.
+        if (bavStatusFilter) bavStatusFilter.addEventListener('change', () => renderContractsTablesFiltered());
+        if (bkvStatusFilter) bkvStatusFilter.addEventListener('change', () => renderContractsTablesFiltered());
+
+        function resetContractFilters() {
+            // Die Füllung der Filter wird nicht mehr benötigt.
+            if (bavStatusFilter) bavStatusFilter.innerHTML = '<option value="">Alle</option>';
+            if (bkvStatusFilter) bkvStatusFilter.innerHTML = '<option value="">Alle</option>';
+        }
+        periodSelect.addEventListener('change', (e) => {
+            displayPeriod = e.target.value === 'month' ? 'month' : 'year';
+            refreshPeriodLabels();
+            if (selectedCompany) loadCompanyKpis(selectedCompany.id);
+            renderContractsTablesFiltered();
+        });
+
+        /* ============================== EVENTS: LOGIN/LOGOUT ============================== */
+        // Diese Events lösen den Login aus, daher müssen sie existieren.
+        if (btnLogin) btnLogin.addEventListener('click', doLogin);
+        if (btnLogout) btnLogout.addEventListener('click', doLogout);
+
+        // Feste Event Listener für Sidebar-Funktionen
+        if (btnCompanySearch) btnCompanySearch.addEventListener('click', triggerCompanySearch);
+        if (companySearch) companySearch.addEventListener('input', () => {
+            if (!accessToken) return;
+            clearTimeout(companyTimer);
+            companyTimer = setTimeout(() => triggerCompanySearch(), 300);
+        });
+        if (btnPersonSearch) btnPersonSearch.addEventListener('click', () => searchPersons({ all: false }));
+        if (btnPersonAll) btnPersonAll.addEventListener('click', () => searchPersons({ all: true }));
+
+
+        // Hinzufügen der robusten Event-Listener für Buttons, die den TypeError verursachen könnten
+        if (btnChangeCompanySidebar) {
+            btnChangeCompanySidebar.addEventListener('click', () => {
+                // Führt die gleiche Logik wie der ursprüngliche Button aus
+                clearCompanySelectionUI();
+                companyResults.classList.remove('hidden');
+            });
+        }
+
+        // NEU: Event Listener für den Filter-Button des neuen Widgets
+        if (btnFilterContracts) {
+            btnFilterContracts.addEventListener('click', renderContractOverview);
+        }
+
+
+        /* ============================== INIT ============================== */
+        function init() {
+            setLogoSrc();
+            setLogged(false);
+            refreshPeriodLabels();
+        }
+        init();
+    </script>
 </body>
 </html>
