@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPENSION · Dashboard</title>
+    <style>
+        :root {
+            /* --- COMPENSION FARBPALETTE (Seite 2) --- */
+            --bg: #ffffff;
+            --fg: #0f172a;
+            --black: #000000;
+            --pistachio: #D3D800; /* PISTACHIO R211 G216 B0 */
+            --light-grey: #F7F6F7; /* LIGHT GREY R247 G246 B247 */
+            --white: #FFFFFF; /* WHITE */
+            /* UI Mappings */
+            --muted: var(--black);
+            --primary: var(--pistachio); /* Primäre Aktionselemente in Pistachio */
+            --primary-600: #BEC100; /* Etwas dunklere Pistachio für Hover (manuelle Ableitung) */
+            --primary-50: #FCFDCC; /* Sehr helle Pistachio-Abstufung für Hintergrund/Hover (manuelle Ableitung) */
+            /* Ring und Card-Border nutzen jetzt Light Grey */
+            --ring: var(--light-grey);
+            --err: #EF4444; /* Standard rot beibehalten */
+            --ok: var(--pistachio);
+            --card: var(--white);
+            /* Drop Shadow Definition (Wie zuvor für moderne Tiefe) */
+            --shadow: 0 0 8px rgba(0, 0, 0, 0.1);
+            --radius: 12px;
+            --radius-lg: 16px;
+            --radius-sm: 8px;
+            --gap: 12px; /* Reduziert von 18px */
+            --gap-lg: 24px;
+            --kpi-h: 70px; /* Reduzierte KPI Höhe von 86px */
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        html, body {
+            height: 100%;
+            /* Annahme: Hausschrift Muller ist nicht verfügbar, fallback auf Open Sans */
+            font-family: "Open Sans",ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Helvetica Neue",Noto Sans,Arial;
+        }
+
+        body {
+            margin: 0;
+            color: var(--black); /* Textfarbe Black */
+            background: var(--bg);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h3 {
+            font-weight: 700; /* Von 800 (Black) auf Bold reduziert */
+        }
+
+        img {
+            display: block;
+            max-width: 100%;
+            height: auto
+        }
+
+        .hidden {
+            display: none !important
+        }
+
+        .muted {
+            color: var(--muted)
+        }
+
+        .spacer {
+            flex: 1;
+            min-width: 10px; /* Sicherstellen, dass der Spacer Platz hat */
+        }
+
+        /* Topbar (fixed, no burger) */
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            background: var(--white);
+            border-bottom: 1px solid var(--light-grey); /* Rand in Light Grey */
+            padding: 14px 18px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 260px
+        }
+
+            .brand img {
+                height: 40px;
+                width: auto
+            }
+
+        .brand-title {
+            font-weight: 700; /* Von 800 (Black) auf Bold reduziert */
+            letter-spacing: .3px;
+            font-size: 22px
+        }
+        /* ▶︎ Requested: remove text next zu logo without deleting markup */
+        .brand-title {
+            display: none
+        }
+
+        /* Login area fixed right */
+        .login-area {
+            display: flex;
+            align-items: center;
+            gap: 10px
+        }
+
+        .status-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--err);
+            border: 2px solid var(--white);
+            box-shadow: 0 0 0 2px var(--light-grey);
+            transform: scale(1.5);
+            margin-right: 6px;
+        }
+
+        .login-row {
+            display: flex;
+            align-items: center;
+            gap: 8px
+        }
+
+        .input {
+            height: 38px;
+            min-width: 0;
+            width: 100%;
+            padding: 0 12px;
+            /* Rahmenfarbe Light Grey */
+            border: 1px solid var(--light-grey);
+            border-radius: 10px;
+            background: var(--white);
+            color: var(--black);
+            outline: 0;
+            transition: border-color .15s ease;
+        }
+
+            /* Fokus/Hover: Rahmenfarbe Primärfarbe Pistachio */
+            .input:hover, .input:focus {
+                border-color: var(--pistachio);
+            }
+
+        .btn {
+            height: 38px;
+            padding: 0 14px;
+            min-width: 44px;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            background: var(--primary); /* Pistachio */
+            color: var(--black); /* Textfarbe auf Pistachio sollte Black sein */
+            font-weight: 600; /* Auf Semi-Bold reduziert */
+            cursor: pointer;
+            box-shadow: 0 1px 0 rgba(0,0,0,.02);
+            transition: background .15s ease,transform .02s ease;
+        }
+
+            .btn:hover {
+                background: var(--primary-600); /* Dunklere Pistachio */
+            }
+
+            .btn:active {
+                transform: translateY(1px)
+            }
+
+        .btn-secondary {
+            height: 36px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid var(--light-grey);
+            background: var(--white);
+            color: var(--black);
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn-tertiary {
+            height: 38px;
+            padding: 0 14px;
+            min-width: 44px;
+            border-radius: 10px;
+            border: 1px solid var(--light-grey);
+            background: var(--white);
+            color: var(--black);
+            font-weight: 600; /* Auf Semi-Bold reduziert */
+            cursor: pointer;
+            box-shadow: 0 1px 0 rgba(0,0,0,.02);
+            transition: background .15s ease,transform .02s ease;
+            width: 100%;
+            text-align: center;
+            display: block;
+        }
+
+            .btn-tertiary:hover {
+                background: var(--primary-50); /* Helle Pistachio */
+            }
+
+
+        .icon-btn {
+            height: 38px;
+            width: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            border: 1px solid var(--light-grey);
+            background: var(--white);
+            cursor: pointer;
+        }
+
+        /* NEU: Haupt-Layout Container */
+        .main-container {
+            display: flex;
+            flex-grow: 1;
+            /* Fixierung des Hauptcontainers selbst, der den flex-Inhalt (Sidebar/Content) enthält */
+            max-width: 1440px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        #sidebar {
+            width: 340px;
+            padding: 22px 18px 22px 22px;
+            border-right: 1px solid var(--light-grey);
+            background: var(--light-grey); /* HELLER HINTERGRUND */
+            flex-shrink: 0;
+            /* Sticky Fixierung */
+            position: sticky;
+            top: 0;
+            height: calc(100vh - 70px); /* Fensterhöhe minus Topbar Höhe */
+            overflow-y: auto;
+            /* Korrektur des Top-Wertes */
+            align-self: flex-start;
+        }
+
+        #mainContent {
+            flex-grow: 1;
+            padding: 22px;
+            max-width: calc(100% - 340px);
+            overflow-y: auto;
+        }
+
+        .wrap {
+            max-width: 1440px;
+            margin: 0 auto;
+        }
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--gap);
+            align-items: flex-start
+        }
+
+        .col {
+            flex: 1 1 0
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--light-grey);
+            border-radius: var(--radius-lg);
+            /* Konstanter, dezenterer Schatten für moderne Optik */
+            box-shadow: var(--shadow);
+            padding: 16px;
+        }
+
+            .card h3 {
+                /* Reduziert Abstand über h3 */
+                margin: 0 0 8px 0;
+                font-size: 18px;
+                letter-spacing: .2px;
+                font-weight: 700; /* Auf Bold reduziert */
+                /* Zusätzlicher Flex für die Summenanzeige */
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+            }
+
+        /* First row: Search + Company + Contact all in one line */
+        .grid-top {
+            display: grid;
+            gap: var(--gap);
+            /* Reduzierte Kachelgrößen im Verhältnis */
+            grid-template-columns: 1fr 1fr; /* Gleich große Spalten für Firmendaten und Kontakt */
+            align-items: start;
+        }
+
+        /* NEU: Grid für Kennzahlen und Vertragsübersicht */
+        .grid-mid {
+            display: grid;
+            gap: var(--gap);
+            grid-template-columns: 1fr 1fr;
+            margin-top: 18px; /* Margin von der KPI-Karte hierher verschoben */
+        }
+
+        /* NEU: Filter-Leiste für das neue Widget */
+        .filter-bar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            align-items: center;
+        }
+
+            .filter-bar .input, .filter-bar .select {
+                height: 36px;
+                flex-grow: 1;
+            }
+
+            .filter-bar label {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--muted);
+            }
+
+        /* Personendetails Grid (Reduzierter Abstand) */
+        #personCard .kv {
+            display: grid;
+            grid-template-columns: 100px 1fr; /* 140px auf 100px reduziert */
+            gap: 6px; /* 8px auf 6px reduziert */
+        }
+
+        .kv {
+            /* Generell kleinere Abstände für Key-Value-Listen */
+            gap: 4px;
+            /* KORREKTUR: Kommunikationsdaten sollen nicht überlagert werden */
+            width: 100%;
+        }
+
+        /* KORREKTUR: Kommunikationsdaten-Box (die Überschriften/Titel) */
+        #personComm .kv > div {
+            /* Ermöglicht die korrekte Darstellung der Key-Value-Paare */
+            padding: 4px 0;
+        }
+
+
+        .search-box {
+            width: 100%;
+            border: none;
+            box-shadow: none;
+            padding: 0;
+            margin-bottom: var(--gap);
+            background: transparent;
+        }
+
+            /* NEU: Visuelle Trennung für Sidebar-Suche */
+            .search-box:nth-of-type(1) {
+                padding-bottom: 22px;
+                border-bottom: 1px solid var(--light-grey);
+            }
+
+        /* Zusätzlicher Flex-Container für Firma/Wechseln */
+        #companySearchContainer {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        #btnChangeCompanySidebar {
+            height: 38px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid var(--light-grey);
+            background: var(--white);
+            color: var(--black);
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+
+        .search-results {
+            width: 100%;
+            max-height: 330px;
+            overflow: auto;
+            border-radius: var(--radius-lg);
+            background: var(--white);
+            border: 1px solid var(--light-grey);
+            box-shadow: var(--shadow);
+            padding: 8px;
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+            .result-item:hover {
+                background: var(--primary-50); /* Helle Pistachio */
+            }
+
+        .result-title {
+            font-weight: 700; /* Auf Bold reduziert */
+        }
+
+        /* Company cards sizing */
+        .company-card .kv {
+            /* KORREKTUR: Erzwinge gleiche Größe für Firmendaten und Ansprechpartner */
+            display: grid;
+            grid-template-columns: 110px 1fr;
+            gap: 4px; /* Reduziert von 6px */
+            font-size: 14px
+        }
+
+        .contact-card .kv {
+            display: grid;
+            grid-template-columns: 110px 1fr;
+            gap: 4px; /* Reduziert von 6px */
+            font-size: 14px
+        }
+
+        /* NEU ANLEGEN Block entfernt */
+
+        /* KPIs */
+        .kpi-bar {
+            display: grid;
+            gap: 8px; /* Reduziert von 12px */
+            margin-top: 12px; /* Reduziert von 18px */
+            /* KORREKTUR: KPI-Grid-Layout angepasst für 50%-Breite */
+            grid-template-columns: repeat(3, minmax(140px,1fr));
+        }
+
+        .kpi {
+            background: var(--white);
+            border: 1px solid var(--light-grey);
+            border-radius: var(--radius-lg);
+            padding: 8px 10px; /* Reduziert von 10px 12px */
+            min-height: var(--kpi-h);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,.05);
+        }
+
+            .kpi .title {
+                font-size: 12px;
+                color: var(--muted);
+                letter-spacing: .2px
+            }
+
+            .kpi .val {
+                font-weight: 700; /* Auf Bold reduziert */
+                font-size: 20px; /* Leicht reduziert von 22px */
+                line-height: 1.2;
+                margin-top: 4px; /* Reduziert von 6px */
+            }
+
+        .kpi-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px
+        }
+
+        .kpi-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px
+        }
+
+            .kpi-controls .input {
+                height: 32px
+            }
+
+        /* People area */
+        .section-title {
+            margin: 0 0 6px 0;
+            font-weight: 700; /* Auf Bold reduziert */
+        }
+
+        /* Der people-grid container wird jetzt nur für Details verwendet, da die Suche links ist */
+        .people-grid {
+            display: grid;
+            gap: var(--gap);
+            grid-template-columns: 1fr 1fr
+        }
+
+        .person-results {
+            /* Wird jetzt im Hauptbereich nur für die Ergebnisse verwendet */
+            max-height: 320px;
+            overflow: auto;
+            border: 1px solid var(--light-grey);
+            border-radius: var(--radius-lg);
+            padding: 8px;
+            background: var(--white);
+        }
+
+        .person-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+            .person-item:hover {
+                background: var(--primary-50); /* Helle Pistachio */
+            }
+
+        /* Contracts right column */
+        .contracts-grid {
+            display: grid;
+            gap: var(--gap);
+            grid-template-columns: 1fr 1fr
+        }
+
+        /* Vertragsnummer ohne Unterstreichung */
+        .policy-number {
+            text-decoration: none;
+        }
+
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px
+        }
+
+            .table th, .table td {
+                border-bottom: 1px solid var(--light-grey);
+                padding: 8px 6px;
+                text-align: left;
+                vertical-align: top;
+                /* Sicherstellen, dass die Zelle Platz für das Logo hat */
+                white-space: nowrap;
+            }
+
+                /* --- KORREKTUR 1: Breite entfernt --- */
+                /* NEU: Versicherer-Spalte kann umbrechen, wenn der Text lang ist */
+                .table td:nth-child(2) {
+                    white-space: normal;
+                    /* width: 100px; */ /* <-- ENTFERNT: Das war der Hauptfehler für den Umbruch */
+                }
+
+                    /* --- KORREKTUR 2: Ausrichtung geändert --- */
+                    /* NEU: Logo-Spalte linksbündig (passend zur Überschrift) */
+                    .table td:nth-child(2) .logo-wrap {
+                        justify-content: flex-start; /* <-- GEÄNDERT: von center zu flex-start */
+                    }
+
+        .table-head {
+            background: var(--light-grey); /* Light Grey als Header-Hintergrund */
+            color: var(--black);
+        }
+
+        .table-wrap {
+            max-height: 320px;
+            overflow: auto;
+            border: 1px solid var(--light-grey);
+            border-radius: var(--radius-lg);
+        }
+
+        /* NEU: Höhe für das neue Widget-Table-Wrap an KPI-Höhe anpassen */
+        #contractOverviewCard .table-wrap {
+            max-height: 370px; /* Höhe anpassen, um mit KPI-Box übereinzustimmen */
+        }
+
+
+        .tr-click {
+            cursor: pointer
+        }
+
+            .tr-click:hover {
+                background: var(--primary-50)
+            }
+
+        /* Filters over tables (Wird gelöscht, um Platz zu sparen) */
+        .table-tools {
+            display: none;
+        }
+
+        /* --- KORREKTUR 3: Feste Höhe entfernt --- */
+        /* NEU: Styles für Logo in der Tabelle/Kachel */
+        .logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            /* Wenn kein Text, reicht die Logo-Größe */
+            width: auto;
+            min-width: 25px;
+            /* height: 20px; */ /* <-- ENTFERNT: Das war der zweite Fehler */
+        }
+
+        .logo-small {
+            height: 20px;
+            width: auto;
+            display: block;
+            opacity: 0.95;
+            /* Sicherstellen, dass das Logo nicht die volle Zellbreite einnimmt */
+            flex-shrink: 0;
+        }
+
+
+        .select {
+            height: 32px;
+            padding: 0 8px;
+            border: 1px solid var(--light-grey);
+            border-radius: 8px;
+            background: var(--white);
+        }
+
+        /* Modale und Tooltips erhalten Schatten */
+        .modal {
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+            /* WICHTIG: Modal muss einen festen Hintergrund haben, um nicht durchsichtig zu sein */
+            background: var(--white);
+        }
+
+        .pill {
+            border: 1px solid var(--light-grey);
+            border-radius: 999px;
+            padding: 2px 8px;
+            background: var(--white);
+            font-size: 12px;
+            color: var(--muted)
+        }
+
+        /* Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.45); /* Dunklerer Backdrop mit Black */
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 60
+        }
+
+        .modal {
+            width: min(980px,96vw);
+            background: var(--white);
+            border: 1px solid var(--light-grey);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            overflow: hidden
+        }
+
+        .modal-head {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--light-grey);
+            display: flex;
+            justify-content: space-between;
+            align-items: center
+        }
+
+        .modal-body {
+            padding: 16px 18px;
+            max-height: 72vh;
+            overflow: auto
+        }
+
+        .right {
+            display: flex;
+            gap: 10px;
+            align-items: center
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border: 1px solid var(--light-grey);
+            border-radius: 999px;
+            font-size: 12px;
+            color: var(--muted)
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px
+        }
+
+        .kachel {
+            background: var(--white);
+            border: 1px solid var(--light-grey);
+            border-radius: var(--radius-lg);
+            padding: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.05);
+        }
+
+            .kachel .t {
+                font-size: 12px;
+                color: var(--muted)
+            }
+
+            .kachel .v {
+                font-weight: 700; /* Auf Bold reduziert */
+                font-size: 20px
+            }
+
+        .flex {
+            display: flex;
+            gap: 18px
+        }
+
+        .col2 {
+            flex: 1
+        }
+
+        .svg-wrap {
+            display: grid;
+            place-items: center
+        }
+
+        .hr {
+            border: 0;
+            border-top: 1px solid var(--light-grey);
+            margin: 12px 0
+        }
+
+        .table.small td, .table.small th {
+            padding: 6px
+        }
+
+        /* Spinner small */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--light-grey);
+            /* Hauptladeelemente in Primärfarbe Pistachio */
+            border-top-color: var(--pistachio);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg)
+            }
+        }
+
+        /* Selected person banner */
+        #selectedPersonBanner {
+            font-weight: 800;
+            font-size: 20px;
+            letter-spacing: .3px;
+            text-align: center
+        }
+
+        /* Personendaten — modernized layout WITHOUT deleting old markup */
+        #personCard .kv {
+            display: grid;
+            grid-template-columns: 100px 1fr; /* Reduziert für mehr Platz */
+            gap: 6px; /* Reduziert für mehr Dichte */
+        }
+
+        #personCard .section-title {
+            margin: 0 0 6px 0;
+            font-weight: 700; /* Auf Bold reduziert */
+            /* Zusätzlicher Flex für die Konsolidierung */
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+        }
+
+        #personCard .chip {
+            display: inline-block;
+            padding: 2px 8px;
+            border: 1px solid var(--light-grey);
+            border-radius: 999px;
+            font-size: 12px;
+            color: var(--muted)
+        }
+        /* Zusätzlicher Stil für die verschachtelte API-Daten-Tabelle */
+        #apiDataDebugTable {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+
+            #apiDataDebugTable th {
+                background: var(--light-grey);
+                text-align: left;
+                padding: 8px 6px;
+                font-weight: 700;
+            }
+
+            #apiDataDebugTable td {
+                padding: 6px;
+                border-bottom: 1px solid var(--light-grey);
+                vertical-align: top;
+            }
+
+            #apiDataDebugTable table {
+                width: 100%;
+                margin: 0;
+                border-top: none;
+                border-left: 2px solid var(--light-grey); /* Visuelle Trennung für Untertabellen */
+                padding-left: 5px;
+            }
+
+                #apiDataDebugTable table td {
+                    padding: 4px;
+                    border-bottom: 1px dotted #e5e7eb;
+                }
+
+                #apiDataDebugTable table tr:last-child td {
+                    border-bottom: none;
+                }
+
+        /* Responsive tweaks */
+        @media (max-width:1200px) {
+            .grid-top {
+                grid-template-columns: 1fr 1fr;
+                grid-auto-rows: auto
+            }
+
+            /* NEU: Mittleres Grid auf 1 Spalte ändern */
+            .grid-mid {
+                grid-template-columns: 1fr;
+            }
+
+            .contact-card {
+                order: 3
+            }
+
+            #sidebar {
+                width: 100%;
+                border-right: none;
+                padding-right: 22px;
+            }
+
+            #mainContent {
+                max-width: 100%;
+            }
+
+            .main-container {
+                flex-direction: column;
+            }
+        }
+
+        @media (max-width:960px) {
+            .people-grid {
+                grid-template-columns: 1fr
+            }
+
+            .contracts-grid {
+                grid-template-columns: 1fr
+            }
+
+            .kpi-bar {
+                /* KORREKTUR: KPI-Grid-Layout auf 2 Spalten für Tablets */
+                grid-template-columns: repeat(2,1fr);
+            }
+        }
+
+        @media (max-width:680px) {
+            .grid-top {
+                grid-template-columns: 1fr
+            }
+
+            .kpi-bar {
+                /* KORREKTUR: KPI-Grid-Layout auf 1 Spalte für Mobile */
+                grid-template-columns: 1fr;
+            }
+
+            .brand-title {
+                display: none
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="topbar">
+        <div class="brand">
+            <img id="logo" alt="COMPENSION" />
+            <div class="brand-title">COMPENSION</div>
+        </div>
+
+        <div class="spacer"></div>
+
+        <div id="selectedPersonBanner" class="hidden"></div>
+
+        <div class="spacer"></div>
+
+        <div class="login-area" id="loginArea">
+            <div class="status-dot" id="dot"></div>
+            <div class="login-row" id="loginFormRow">
+                <input class="input" id="username" placeholder="Benutzername" autocomplete="username" />
+                <input class="input" id="password" placeholder="Passwort" type="password" autocomplete="current-password" />
+                <button class="btn" id="btnLogin">Einloggen</button>
+            </div>
+            <div class="row hidden" id="loggedInfo" style="align-items:center;gap:10px">
+                <div class="muted" id="loggedText">angemeldet als –</div>
+                <button class="icon-btn" id="btnLogout" title="Logout">⎋</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+
+        <div id="sidebar">
+
+            <div class="card search-box">
+                <h3>Suche</h3>
+                <div id="companySearchContainer">
+                    <input class="input" id="companySearch" placeholder="Firma suchen" style="flex-grow:1" />
+                    <button id="btnChangeCompanySidebar" class="btn-secondary hidden">Mandant wechseln</button>
+                </div>
+                <div style="height:10px"></div>
+                <button class="btn" id="btnCompanySearch">Suchen</button>
+                <div class="search-results hidden" id="companyResults"></div>
+            </div>
+
+            <div class="card search-box">
+                <h3>Mitarbeiter suchen</h3>
+                <div class="row" style="gap:8px;margin-top:8px">
+                    <input class="input" id="personFirst" placeholder="Vorname" style="flex:1" />
+                    <input class="input" id="personLast" placeholder="Nachname" style="flex:1" />
+                </div>
+                <div style="height:10px"></div>
+                <button class="btn" id="btnPersonSearch">Suchen</button>
+                <button class="icon-btn" id="btnPersonAll" title="Alle anzeigen" style="margin-left: 8px;">☰</button>
+                <div style="height:10px"></div>
+                <div class="person-results" id="personResultsSidebar">
+                    <div class="muted" style="padding:6px 8px">Keine Ergebnisse.</div>
+                </div>
+            </div>
+
+        </div>
+
+        <div id="mainContent">
+
+            <div class="grid-top">
+                <div class="card company-card" id="companyCard">
+                    <div class="row" style="justify-content:space-between;align-items:center">
+                        <h3>Firmendaten</h3>
+                        <button class="btn hidden" id="btnChangeCompany">Mandant wechseln</button>
+                    </div>
+                    <div id="companyDetails" class="muted">Bitte Mandant auswählen.</div>
+                </div>
+
+                <div class="card contact-card" id="contactCard">
+                    <h3>Hauptansprechpartner</h3>
+                    <div id="companyContact" class="muted">Noch kein Mandant gewählt.</div>
+                </div>
+            </div>
+
+            <div class="grid-mid">
+
+                <div class="card">
+                    <div class="kpi-head">
+                        <h3>Kennzahlen</h3>
+                        <div class="kpi-controls">
+                            <label class="muted">Anzeige:</label>
+                            <select id="periodSelect" class="input" style="height:32px;width:auto">
+                                <option value="year" selected>pro Jahr</option>
+                                <option value="month">pro Monat</option>
+                            </select>
+                            <button class="icon-btn" id="btnKpiRefresh" title="Aktualisieren">⟳</button>
+                        </div>
+                    </div>
+                    <div class="kpi-bar" id="kpiBox">
+                        <div class="kpi"><div class="title">Mitarbeitende</div><div class="val" id="kpiPersons">0</div></div>
+                        <div class="kpi"><div class="title">Verträge bAV</div><div class="val" id="kpiBavCount">0</div></div>
+                        <div class="kpi"><div class="title">Verträge bKV</div><div class="val" id="kpiBkvCount">0</div></div>
+                        <div class="kpi"><div class="title">Ø Beitrag bAV (<span data-period-label>Jahr</span>)</div><div class="val" id="kpiBavAvg">0 €</div></div>
+                        <div class="kpi"><div class="title">Σ Beitrag bAV (<span data-period-label>Jahr</span>)</div><div class="val" id="kpiBavSum">0 €</div></div>
+                        <div class="kpi"><div class="title">AG-Zuschuss gesamt (<span data-period-label>Jahr</span>)</div><div class="val" id="kpiEmployer">0 €</div></div>
+                    </div>
+                </div>
+
+                <div class="card" id="contractOverviewCard">
+                    <h3>Vertragsübersicht</h3>
+
+                    <div class="filter-bar">
+                        <select id="filterInsurer" class="select" style="width: 120px;"><option value="">Alle Versicherer</option></select>
+                        <select id="filterCategory" class="select" style="width: 120px;"><option value="">Alle Kategorien</option></select>
+                    </div>
+                    <div class="filter-bar">
+                        <label>Beginn:</label>
+                        <input id="filterDateFrom" type="date" class="input" style="width: 100px;">
+                        <label>bis</label>
+                        <input id="filterDateTo" type="date" class="input" style="width: 100px;">
+                        <button class="btn" id="btnFilterContracts" style="margin-left: auto;">Filtern</button>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table class="table" id="contractOverviewTable">
+                            <thead class="table-head">
+                                <tr><th>Anzahl</th><th>Versicherer</th></tr>
+                            </thead>
+                            <tbody id="contractOverviewBody">
+                                <tr><td colspan="2" class="muted">Bitte Mandant auswählen.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div> <div id="peopleSection" style="margin-top:22px">
+                <h3 class="section-title">Mitarbeiter Details</h3>
+                <div class="people-grid">
+
+                    <div class="card" id="personCard">
+                        <div class="row" style="justify-content:space-between;align-items:center">
+                            <div class="section-title">Personendaten</div>
+                            <button class="btn-secondary hidden" id="btnChangePerson">Person wechseln</button>
+                        </div>
+                        <div id="personDetails" class="muted" style="margin-top:6px">Keine Person ausgewählt.</div>
+                        <div style="height:10px"></div>
+                        <h3 class="section-title" style="font-size:16px;">Kommunikation</h3>
+                        <div id="personComm" class="muted">Keine Person ausgewählt.</div>
+
+                        <div class="hr"></div>
+                        <div class="section-title" style="font-size:16px;">Letzte 5 Dokumente</div>
+                        <div id="personDocuments" class="muted" style="font-size: 14px;">Keine Dokumente gefunden.</div>
+                    </div>
+
+                    <div class="card" id="contractsCard">
+                        <div class="row" style="gap:var(--gap)">
+                            <div class="col2">
+                                <div class="row" style="justify-content:space-between;align-items:center">
+                                    <h3>
+                                        <span id="bavTitle" style="display: flex; align-items: baseline; width: 100%;">
+                                            <span id="bavCountPrefix">0</span>&nbsp;bAV<span id="bavPlural"> Vertrag</span>
+                                            <span class="spacer"></span>
+                                            <span id="bavSumRight" style="font-size: 14px; font-weight: 700; color: var(--black);"></span>
+                                        </span>
+                                    </h3>
+                                </div>
+                                <div class="table-wrap">
+                                    <table class="table" id="bavTable">
+                                        <thead class="table-head">
+                                            <tr><th>Vertragsnummer</th><th>Versicherer</th><th id="bavHeadAmount">Beitrag/Zahlweise</th><th>AG-Anteil</th><th>Status</th></tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="col2">
+                                <div class="row" style="justify-content:space-between;align-items:center">
+                                    <h3>
+                                        <span id="bkvTitle" style="display: flex; align-items: baseline; width: 100%;">
+                                            <span id="bkvCountPrefix">0</span>&nbsp;bKV<span id="bkvPlural"> Vertrag</span>
+                                            <span class="spacer"></span>
+                                            <span id="bkvSumRight" style="font-size: 14px; font-weight: 700; color: var(--muted);"></span>
+                                        </span>
+                                    </h3>
+                                </div>
+                                <div class="table-wrap">
+                                    <table class="table" id="bkvTable">
+                                        <thead class="table-head">
+                                            <tr><th>Vertragsnummer</th><th>Versicherer</th><th id="bkvHeadAmount">Beitrag/Zahlweise</th><th>AG-Anteil</th><th>Status</th></tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div> <div id="contractModal" class="modal-backdrop" aria-hidden="true">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="contractModalTitle">
+            <div class="modal-head">
+                <div>
+                    <div id="contractModalTitle" style="font-weight:700;letter-spacing:.3px;">Vertrag</div>
+                    <div id="insurerLogoContainer" style="display:none; height:22px;margin-top:6px;opacity:.95"></div>
+                    <div class="muted" id="contractModalSubtitle"></div>
+
+                    <div style="display: flex; gap: 15px; margin-top: 10px; font-size: 14px;">
+                        <span id="contractDocumentsLink" style="font-weight: 600; cursor: pointer;">Dokumente (0)</span>
+                        <span id="contractEmailsLink" style="font-weight: 600; cursor: pointer;">E-Mails (0)</span>
+                    </div>
+
+                </div>
+                <div class="right">
+                    <span class="badge" id="contractModalStatus">–</span>
+                    <button class="btn-secondary" id="btnExportCsv">Export CSV</button>
+                    <button class="btn-secondary" id="contractModalClose">Schließen</button>
+                </div>
+            </div>
+            <div class="modal-body" id="contractModalBody">
+                <div class="spinner"></div> lädt …
+            </div>
+        </div>
+    </div>
+
+    <script src="dashboard.js"></script>
+</body>
+</html>
